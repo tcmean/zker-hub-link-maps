@@ -1,0 +1,189 @@
+{
+  "schemaVersion": 1,
+  "releaseBaseUrl": "https://github.com/tcmean/zker-hub-link-maps/releases/download/maps-v1",
+  "extracts": {
+    "my-sg-bn": {
+      "url": "https://download.geofabrik.de/asia/malaysia-singapore-brunei-latest.osm.pbf",
+      "file": "malaysia-singapore-brunei-latest.osm.pbf"
+    },
+    "au": {
+      "url": "https://download.geofabrik.de/australia-oceania/australia-latest.osm.pbf",
+      "file": "australia-latest.osm.pbf"
+    }
+  },
+  "regions": [
+    {
+      "id": "sg",
+      "name": "Singapore",
+      "country": "Singapore",
+      "extract": "my-sg-bn",
+      "iso": ["SG"],
+      "isoTag": "ISO3166-1",
+      "defaultLimit50": true,
+      "schoolZones": "sg-lta",
+      "cameraSources": ["sg-lta", "osm"],
+      "bufferKm": 3,
+      "coreBounds": [1.15, 103.58, 1.48, 104.10],
+      "bounds": [1.12, 103.55, 1.51, 104.13],
+      "bgBox": [1.15, 103.40, 1.75, 104.15],
+      "fineBox": [1.15, 103.40, 1.75, 104.15],
+      "credits": "OpenStreetMap contributors (ODbL 1.0); data.gov.sg / LTA & SPF (Singapore Open Data Licence 1.0)",
+      "landmarks": [
+        { "name": "Marina Bay", "lat": 1.2834, "lon": 103.8607 },
+        { "name": "Sentosa", "lat": 1.2494, "lon": 103.8303 },
+        { "name": "Changi Airport", "lat": 1.3644, "lon": 103.9915 },
+        { "name": "Jurong Island", "lat": 1.2660, "lon": 103.6990 },
+        { "name": "Woodlands Checkpoint", "lat": 1.4460, "lon": 103.7690 },
+        { "name": "Tuas Checkpoint", "lat": 1.3400, "lon": 103.6360 }
+      ]
+    },
+    {
+      "id": "my-peninsular",
+      "name": "Peninsular Malaysia",
+      "country": "Malaysia",
+      "extract": "my-sg-bn",
+      "iso": ["MY-01", "MY-02", "MY-03", "MY-04", "MY-05", "MY-06", "MY-07", "MY-08", "MY-09", "MY-10", "MY-11", "MY-14", "MY-16"],
+      "isoTag": "ISO3166-2",
+      "defaultLimit50": false,
+      "schoolZones": null,
+      "cameraSources": ["osm"],
+      "bufferKm": 5,
+      "coreBounds": [1.25, 99.60, 6.75, 104.55],
+      "bounds": [1.20, 99.55, 6.80, 104.60],
+      "bgBox": [1.10, 99.60, 6.80, 104.70],
+      "fineBox": [2.80, 101.30, 3.40, 101.95],
+      "credits": "OpenStreetMap contributors (ODbL 1.0)",
+      "landmarks": [
+        { "name": "Johor Bahru", "lat": 1.4655, "lon": 103.7578 },
+        { "name": "Petronas Towers", "lat": 3.1579, "lon": 101.7116 },
+        { "name": "Putrajaya", "lat": 2.9264, "lon": 101.6964 },
+        { "name": "Genting Highlands", "lat": 3.4234, "lon": 101.7930 },
+        { "name": "Malacca City", "lat": 2.1896, "lon": 102.2501 },
+        { "name": "Penang Bridge", "lat": 5.3400, "lon": 100.3450 },
+        { "name": "Ipoh", "lat": 4.5975, "lon": 101.0901 }
+      ]
+    },
+    {
+      "id": "my-east",
+      "name": "East Malaysia (Sabah & Sarawak)",
+      "country": "Malaysia",
+      "extract": "my-sg-bn",
+      "iso": ["MY-12", "MY-13", "MY-15"],
+      "isoTag": "ISO3166-2",
+      "defaultLimit50": false,
+      "schoolZones": null,
+      "cameraSources": ["osm"],
+      "bufferKm": 5,
+      "coreBounds": [0.85, 109.50, 7.40, 119.30],
+      "bounds": [0.80, 109.45, 7.45, 119.35],
+      "bgBox": [0.70, 109.40, 7.50, 119.40],
+      "fineBox": [5.80, 115.95, 6.15, 116.25],
+      "credits": "OpenStreetMap contributors (ODbL 1.0)",
+      "landmarks": [
+        { "name": "Kota Kinabalu", "lat": 5.9804, "lon": 116.0735 },
+        { "name": "Kuching", "lat": 1.5533, "lon": 110.3592 },
+        { "name": "Miri", "lat": 4.3995, "lon": 113.9914 },
+        { "name": "Sandakan", "lat": 5.8402, "lon": 118.1179 },
+        { "name": "Sibu", "lat": 2.2873, "lon": 111.8305 },
+        { "name": "Labuan", "lat": 5.2831, "lon": 115.2308 }
+      ]
+    },
+    {
+      "id": "au-vic",
+      "name": "Victoria",
+      "country": "Australia",
+      "extract": "au",
+      "iso": ["AU-VIC"],
+      "isoTag": "ISO3166-2",
+      "defaultLimit50": false,
+      "schoolZones": null,
+      "cameraSources": ["osm"],
+      "bufferKm": 8,
+      "coreBounds": [-39.16, 140.96, -33.98, 149.98],
+      "bounds": [-39.25, 140.86, -33.88, 150.10],
+      "bgBox": [-39.30, 140.80, -33.80, 150.20],
+      "fineBox": [-38.50, 144.30, -37.40, 145.60],
+      "credits": "OpenStreetMap contributors (ODbL 1.0)",
+      "landmarks": [
+        { "name": "Melbourne", "lat": -37.8136, "lon": 144.9631 },
+        { "name": "Geelong", "lat": -38.1499, "lon": 144.3617 },
+        { "name": "Ballarat", "lat": -37.5622, "lon": 143.8503 },
+        { "name": "Bendigo", "lat": -36.7570, "lon": 144.2794 },
+        { "name": "Melbourne Airport", "lat": -37.6690, "lon": 144.8410 }
+      ]
+    },
+    {
+      "id": "au-nsw",
+      "name": "New South Wales & ACT",
+      "country": "Australia",
+      "extract": "au",
+      "iso": ["AU-NSW", "AU-ACT"],
+      "isoTag": "ISO3166-2",
+      "defaultLimit50": false,
+      "schoolZones": null,
+      "cameraSources": ["osm"],
+      "bufferKm": 8,
+      "coreBounds": [-37.51, 140.99, -28.15, 153.64],
+      "bounds": [-37.60, 140.89, -28.05, 153.75],
+      "bgBox": [-37.70, 140.80, -28.00, 153.80],
+      "fineBox": [-34.25, 150.55, -33.50, 151.40],
+      "credits": "OpenStreetMap contributors (ODbL 1.0)",
+      "landmarks": [
+        { "name": "Sydney", "lat": -33.8688, "lon": 151.2093 },
+        { "name": "Canberra", "lat": -35.2809, "lon": 149.1300 },
+        { "name": "Newcastle", "lat": -32.9283, "lon": 151.7817 },
+        { "name": "Wollongong", "lat": -34.4278, "lon": 150.8931 },
+        { "name": "Sydney Airport", "lat": -33.9399, "lon": 151.1753 }
+      ]
+    },
+    {
+      "id": "au-qld",
+      "name": "Queensland",
+      "country": "Australia",
+      "extract": "au",
+      "iso": ["AU-QLD"],
+      "isoTag": "ISO3166-2",
+      "defaultLimit50": false,
+      "schoolZones": null,
+      "cameraSources": ["osm"],
+      "bufferKm": 8,
+      "coreBounds": [-29.18, 137.99, -10.68, 153.56],
+      "bounds": [-29.28, 137.89, -10.60, 153.66],
+      "bgBox": [-29.40, 137.80, -10.50, 153.70],
+      "fineBox": [-28.20, 152.60, -27.00, 153.60],
+      "credits": "OpenStreetMap contributors (ODbL 1.0)",
+      "landmarks": [
+        { "name": "Brisbane", "lat": -27.4705, "lon": 153.0260 },
+        { "name": "Gold Coast", "lat": -28.0167, "lon": 153.4000 },
+        { "name": "Sunshine Coast", "lat": -26.6500, "lon": 153.0667 },
+        { "name": "Cairns", "lat": -16.9186, "lon": 145.7781 },
+        { "name": "Townsville", "lat": -19.2590, "lon": 146.8169 },
+        { "name": "Brisbane Airport", "lat": -27.3942, "lon": 153.1218 }
+      ]
+    },
+    {
+      "id": "au-wa",
+      "name": "Western Australia",
+      "country": "Australia",
+      "extract": "au",
+      "iso": ["AU-WA"],
+      "isoTag": "ISO3166-2",
+      "defaultLimit50": false,
+      "schoolZones": null,
+      "cameraSources": ["osm"],
+      "bufferKm": 8,
+      "coreBounds": [-35.14, 112.92, -13.68, 129.01],
+      "bounds": [-35.24, 112.82, -13.58, 129.11],
+      "bgBox": [-35.30, 112.70, -13.50, 129.20],
+      "fineBox": [-32.45, 115.55, -31.60, 116.25],
+      "credits": "OpenStreetMap contributors (ODbL 1.0)",
+      "landmarks": [
+        { "name": "Perth", "lat": -31.9505, "lon": 115.8605 },
+        { "name": "Fremantle", "lat": -32.0569, "lon": 115.7439 },
+        { "name": "Bunbury", "lat": -33.3271, "lon": 115.6414 },
+        { "name": "Albany", "lat": -35.0269, "lon": 117.8837 },
+        { "name": "Perth Airport", "lat": -31.9403, "lon": 115.9672 }
+      ]
+    }
+  ]
+}

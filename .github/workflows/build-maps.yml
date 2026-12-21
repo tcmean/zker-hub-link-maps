@@ -1,0 +1,42 @@
+# Ready-to-use GitHub Actions workflow for tcmean/zker-hub-link-maps (or this repo).
+# Builds all 7 regional map packs on ubuntu-latest (with osmium-tool) and publishes them to maps-v1.
+name: Build & Publish Offline Map Packs
+
+on:
+  workflow_dispatch:
+    inputs:
+      regions:
+        description: 'Space-separated region IDs (blank = all 7)'
+        required: false
+        default: ''
+  schedule:
+    # Monthly refresh on the 1st at 03:00 UTC
+    - cron: '0 3 1 * *'
+
+permissions:
+  contents: write
+
+jobs:
+  build-maps:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install osmium-tool and zip
+        run: sudo apt-get update && sudo apt-get install -y osmium-tool zip
+      - name: Extract regions from Geofabrik PBFs
+        run: bash tools/maps/fetch-extract.sh ${{ github.event.inputs.regions }}
+      - name: Build region packs and manifest.json
+        run: node --max-old-space-size=12000 tools/maps/build-pack.mjs ${{ github.event.inputs.regions }}
+      - name: Publish to maps-v1 release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if ! gh release view maps-v1 >/dev/null 2>&1; then
+            gh release create maps-v1 --title "Offline Map Packs (v1)" --notes "Automated OSM + open data regional packs for Zker Hub Link."
+          fi
+          # Upload zips first, then manifest.json last so clients never see a half-updated manifest
+          gh release upload maps-v1 tools/maps/dist/*.zip --clobber
+          gh release upload maps-v1 tools/maps/dist/manifest.json --clobber
