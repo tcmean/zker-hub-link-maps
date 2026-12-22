@@ -21,12 +21,16 @@ import {
 } from '../speed-cameras/cameras.mjs';
 import { readOpl, sgOutline } from './outline.mjs';
 import { countByCountry, limitFaults } from './compare.mjs';
-import { RegionError, retry, reportFailed, reportFallback, reportAccepted, acceptedIds, failureFile, checkIds } from './failures.mjs';
+import { RegionError, retry, reportFailed, reportFallback, reportList, reportSmallLoss, reportAccepted, acceptedIds, failureFile, checkIds } from './failures.mjs';
+import { ASSET, choose, heldTexts, lastGood, warningText, writeAsset } from './sources.mjs';
 import { joinChains, landRings, simplify, simplifyRing, clipLines, encodeBackground, shownName } from '../osm-limits/build-background.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const cfg = JSON.parse(fs.readFileSync(path.join(here, 'regions.json'), 'utf8'));
 const cacheDir = path.join(here, '.cache');
+const seedDir = path.join(here, 'last-good');
+const camCache = path.join(here, '..', 'speed-cameras', '.cache');
+const zonesFile = path.join(here, '..', 'osm-limits', '.cache', 'lta-school-zone.geojson');
 const USER_AGENT = 'ZkerHubLink-maps-tool/1';
 
 // Expanded untagged road classes for MY & AU packs so users can edit speed limits on major arterials too
@@ -86,7 +90,7 @@ async function ensureDataGov(id, file) {
 }
 
 async function ensureSgZones() {
-  const file = path.join(here, '..', 'osm-limits', '.cache', 'lta-school-zone.geojson');
+  const file = zonesFile;
   if (!fs.existsSync(file)) {
     fs.mkdirSync(path.dirname(file), { recursive: true });
     console.log('  Downloading LTA School Zone GeoJSON...');
@@ -94,6 +98,68 @@ async function ensureSgZones() {
     fs.writeFileSync(file, await fetchBytes(poll.data.url));
   }
   return parseZones(JSON.parse(fs.readFileSync(file, 'utf8')));
+}
+
+// One download of a list in a run, whatever the number of regions that use it
+const lists = new Map();
+
+/** A data.gov.sg list. A file that cannot be read or holds nothing does not stay in the cache. */
+function sgList(key, file, read) {
+  if (!lists.has(key)) {
+    const drop = () => { for (const f of [file, file + '.meta.json']) fs.rmSync(f, { force: true }); };
+    lists.set(key, read().then((list) => {
+      if (!list.records.length) drop();
+      return list;
+    }, (e) => {
+      drop();
+      throw e;
+    }));
+  }
+  return lists.get(key);
+}
+
+const day = (iso) => String(iso).slice(0, 10);
+
+function cameraList(dataset, ext, parse) {
+  const file = path.join(camCache, dataset + ext);
+  return async () => {
+    await ensureDataGov(dataset, file);
+    const records = parse(fs.readFileSync(file, 'utf8')).map((r) => ({ ...r, id: String(r.id) }));
+    return { date: day(JSON.parse(fs.readFileSync(file + '.meta.json', 'utf8')).lastUpdatedAt), records };
+  };
+}
+
+const SG_LISTS = {
+  'sg-speed': [path.join(camCache, SPEED_DATASET + '.csv'), cameraList(SPEED_DATASET, '.csv', parseSpeedCsv)],
+  'sg-mobile': [path.join(camCache, MOBILE_DATASET + '.geojson'),
+    cameraList(MOBILE_DATASET, '.geojson', (text) => parseMobileGeoJson(JSON.parse(text)))],
+  'school-zones': [zonesFile, async () => {
+    const records = await ensureSgZones();
+    return { date: day(fs.statSync(zonesFile).mtime.toISOString()), records };
+  }],
+};
+
+/** The list to build with, new or last good (R54); what was done with it goes into `used`. */
+async function sourceList(key, load, { last, accepted, used }) {
+  // the data.gov.sg lists are Singapore's, whoever uses them
+  const { bounds } = cfg.regions.find((r) => 'osm-' + r.id === key) || cfg.regions.find((r) => r.id === 'sg');
+  const r = await choose(key, load, last[key], { accepted, bounds });
+  // an impossible list does not stay in the cache either
+  if (r.impossible && SG_LISTS[key]) for (const f of [SG_LISTS[key][0], SG_LISTS[key][0] + '.meta.json']) fs.rmSync(f, { force: true });
+  used.set(key, r);
+  return r.list;
+}
+
+const sgSource = (key, sources) => sourceList(key, () => sgList(key, ...SG_LISTS[key]), sources);
+const revive = (list) => list.records.map((r) => ({ ...r, id: BigInt(r.id) }));
+
+/** The OpenStreetMap cameras of one extract, with the direction of travel from the roads they are on. */
+function osmCameras(camNodes, ways, osmDateStr) {
+  const parents = ways
+    .filter((w) => w.nodes)
+    .map((w) => ({ type: 'way', id: w.id, tags: w.tags, nodes: w.nodes, geometry: w.geometry }));
+  const records = parseOsm({ elements: [...camNodes, ...parents] }).map((r) => ({ ...r, id: String(r.id) }));
+  return async () => ({ date: day(osmDateStr), records });
 }
 
 function sha256File(file) {
@@ -135,26 +201,17 @@ async function readSelection(selFile, onWay) {
   return { camNodes, placeNodes, airports };
 }
 
-async function buildCameras(camNodes, ways, withSgLists, osmDate) {
-  const parents = ways
-    .filter((w) => w.nodes)
-    .map((w) => ({ type: 'way', id: w.id, tags: w.tags, nodes: w.nodes, geometry: w.geometry }));
-  let allCams = parseOsm({ elements: [...camNodes, ...parents] });
+/** osmCams: the chosen OpenStreetMap records; osmDate: their date, the header's. */
+async function buildCameras(osmCams, withSgLists, osmDate, sources) {
+  let allCams = osmCams;
   let speedDate = 0;
   let mobileDate = 0;
   if (withSgLists) {
-    const camCache = path.join(here, '..', 'speed-cameras', '.cache');
-    const speedFile = path.join(camCache, SPEED_DATASET + '.csv');
-    const mobileFile = path.join(camCache, MOBILE_DATASET + '.geojson');
-    await ensureDataGov(SPEED_DATASET, speedFile);
-    await ensureDataGov(MOBILE_DATASET, mobileFile);
-    speedDate = dateNumber(JSON.parse(fs.readFileSync(speedFile + '.meta.json', 'utf8')).lastUpdatedAt);
-    mobileDate = dateNumber(JSON.parse(fs.readFileSync(mobileFile + '.meta.json', 'utf8')).lastUpdatedAt);
-    allCams = [
-      ...parseSpeedCsv(fs.readFileSync(speedFile, 'utf8')),
-      ...parseMobileGeoJson(JSON.parse(fs.readFileSync(mobileFile, 'utf8'))),
-      ...allCams,
-    ];
+    const speed = await sgSource('sg-speed', sources);
+    const mobile = await sgSource('sg-mobile', sources);
+    speedDate = dateNumber(speed.date);
+    mobileDate = dateNumber(mobile.date);
+    allCams = [...revive(speed), ...revive(mobile), ...allCams];
   }
   const cameras = mergeCams(allCams);
   const buffer = encodeCams(cameras, {
@@ -198,7 +255,14 @@ function publishedLimits(zip, id, accepted) {
   }
 }
 
-async function buildRegion(reg, distDir, refDir, { accepted, fallbacks }) {
+async function buildRegion(reg, distDir, refDir, { accepted, fallbacks, last, used }) {
+  const sources = { last, used, accepted: accepted.includes(reg.id) };
+  // The lists come before anything that can hold the region back, so that a shrunken one is named then too (R57a)
+  const zones = reg.schoolZones === 'sg-lta' ? (await sgSource('school-zones', sources)).records : [];
+  if ((reg.cameraSources || []).includes('sg-lta')) {
+    await sgSource('sg-speed', sources);
+    await sgSource('sg-mobile', sources);
+  }
   const osmDir = path.join(cacheDir, 'osm-' + reg.id);
   const selFile = path.join(osmDir, 'sel.opl');
   const extractFailure = failureFile(cacheDir, reg.id);
@@ -224,6 +288,9 @@ async function buildRegion(reg, distDir, refDir, { accepted, fallbacks }) {
   }
   const refZip = refDir && path.join(refDir, reg.id + '.zip');
   const refBuf = refZip && fs.existsSync(refZip) ? publishedLimits(refZip, reg.id, accepted) : null;
+  const ways = [];
+  const { camNodes, placeNodes, airports } = await readSelection(selFile, (w) => ways.push(w));
+  const osm = await sourceList('osm-' + reg.id, osmCameras(camNodes, ways, osmDateStr), sources);
   // Singapore roads in a pack (its own, or those in Peninsular Malaysia's box, R4) are not Malaysian
   let outline = null;
   if (reg.sgOutline) {
@@ -234,16 +301,12 @@ async function buildRegion(reg, distDir, refDir, { accepted, fallbacks }) {
     }
     if (outline.step > 1) fallbacks.set(reg.id, outline);
   }
-
-  const ways = [];
-  const { camNodes, placeNodes, airports } = await readSelection(selFile, (w) => {
+  for (const w of ways) {
     const c = outline && centerOf(w.geometry);
     w.my = !(c && outline.contains(c.lat, c.lon));
-    ways.push(w);
-  });
+  }
 
   // 1. Speed limits (limits.bin v4)
-  const zones = reg.schoolZones === 'sg-lta' ? await ensureSgZones() : [];
   const keepUntagged = reg.defaultLimit50 ? UNTAGGED_MY_CLASSES : EXPANDED_UNTAGGED_CLASSES;
   const { buffer: limitsBuf, stats } = encodeRoads(ways, osmDate, zones, keepUntagged);
   if (accepted.includes(reg.id)) {
@@ -255,7 +318,8 @@ async function buildRegion(reg, distDir, refDir, { accepted, fallbacks }) {
   }
 
   // 2. Speed cameras (cameras.bin v2)
-  const { buffer: camsBuf, cameras: mergedCams } = await buildCameras(camNodes, ways, (reg.cameraSources || []).includes('sg-lta'), osmDate);
+  const { buffer: camsBuf, cameras: mergedCams } = await buildCameras(revive(osm), (reg.cameraSources || []).includes('sg-lta'),
+    dateNumber(osm.date), sources);
   let home = {};
   if (outline) {
     const inSg = reg.iso.includes('SG');
@@ -415,7 +479,7 @@ const rawDir = path.resolve(here, '..', '..', 'app', 'res', 'raw');
  * (R40): Singapore by outline, every other way of the Peninsular box is Malaysian, wherever its centre lies. mapbg.bin is left
  * as it is: these extracts have no Indonesian or far Thai places and coast, which today's has.
  */
-async function buildBundle(outDir, refFile) {
+async function buildBundle(outDir, refFile, accepted) {
   const my = cfg.regions.find((r) => r.id === 'my-peninsular');
   const sg = cfg.regions.find((r) => r.id === 'sg');
   const myDir = path.join(cacheDir, 'osm-' + my.id);
@@ -431,8 +495,11 @@ async function buildBundle(outDir, refFile) {
 
   const ways = [];
   const seenWays = new Set();
-  const cams = new Map();
-  for (const dir of [myDir, sgDir]) {
+  const last = lastGood(seedDir, refFile && path.join(path.dirname(refFile), ASSET));
+  const used = new Map();
+  const taking = (...ids) => ({ last, used, accepted: ids.some((id) => accepted.includes(id)) });
+  const osmLists = [];
+  for (const [dir, reg] of [[myDir, my], [sgDir, sg]]) {
     // The Peninsular extract is its box already; of Singapore's only what lies in Singapore or in that box is taken
     const taken = (p) => dir === myDir || inSg(p) || inBox(p);
     const { camNodes } = await readSelection(path.join(dir, 'sel.opl'), (w) => {
@@ -443,16 +510,28 @@ async function buildBundle(outDir, refFile) {
       w.my = !sgWay;
       ways.push(w);
     });
-    for (const n of camNodes) {
-      const p = n.center || n;
-      if (taken(p)) cams.set(n.type + n.id, n);
-    }
+    osmLists.push([reg, osmCameras(camNodes, ways, fs.readFileSync(path.join(dir, 'osm-date.txt'), 'utf8').trim()), taken]);
   }
-  const zones = await ensureSgZones();
+  // each extract's list is compared as its region's is; then the same rule takes what belongs in the map
+  const cams = new Map();
+  let camDate = osmDate;
+  for (const [reg, load, taken] of osmLists) {
+    const list = await sourceList('osm-' + reg.id, load, taking(reg.id));
+    camDate = Math.min(camDate, dateNumber(list.date));
+    for (const r of revive(list)) if (taken(r)) cams.set(r.id, r);
+  }
+  const zones = (await sgSource('school-zones', taking(sg.id, my.id))).records;
   const { buffer: limitsBuf, stats } = encodeRoads(ways, osmDate, zones, EXPANDED_UNTAGGED_CLASSES);
   if (refBuf) checkLimits(refBuf, limitsBuf, refFile, [sg, my]);
   else console.log('  Limit check SKIPPED: no reference limits.bin');
-  const { buffer: camsBuf, cameras } = await buildCameras([...cams.values()], ways, true, osmDate);
+  const { buffer: camsBuf, cameras } = await buildCameras([...cams.values()], true, camDate, taking(sg.id, my.id));
+  for (const [key, r] of used) {
+    if (r.problem) {
+      const ids = key.startsWith('osm-') ? [key.slice(4)] : [sg.id, my.id];
+      if (r.small) reportSmallLoss(warningText(key, r, ids));
+      else console.log(`  WARNING ${warningText(key, r, ids)}`);
+    }
+  }
 
   const roads = countByCountry(limitsBuf);
   const sgCameras = cameras.filter((c) => outline.contains(c.lat, c.lon)).length;
@@ -488,7 +567,7 @@ function readPublished(refDir) {
 async function main() {
   if (process.argv.includes('--bundle')) {
     const out = path.resolve(arg('--out', rawDir));
-    await buildBundle(out, path.resolve(arg('--reference', out), 'limits.bin'));
+    await buildBundle(out, path.resolve(arg('--reference', out), 'limits.bin'), acceptedIds(arg('--accept', '')));
     return;
   }
   const distDir = path.resolve(arg('--out', path.join(here, 'dist')));
@@ -498,6 +577,8 @@ async function main() {
   fs.mkdirSync(distDir, { recursive: true });
   const heldFile = path.join(distDir, 'held.json');
   fs.rmSync(heldFile, { force: true });
+  const assetFile = path.join(distDir, ASSET);
+  fs.rmSync(assetFile, { force: true });
   const want = checkIds(posArgs());
   const regs = want.length ? cfg.regions.filter((r) => want.includes(r.id)) : cfg.regions;
 
@@ -517,17 +598,35 @@ async function main() {
   const fallbacks = new Map();
   const held = [];
   const built = new Set();
+  // the last good lists as the run found them, what the asset will hold, and the warnings by list
+  const last = lastGood(seedDir, refDir && path.join(refDir, ASSET));
+  const keep = { ...last };
+  const newLists = new Map();
+  const refused = new Map();
+  const taken = new Map();
+  const small = new Map();
+  const note = (map, key, r, id) => map.set(key, { r, ids: [...(map.get(key)?.ids || []), id] });
   for (const reg of regs) {
+    const used = new Map();
     try {
-      const entry = await buildRegion(reg, distDir, refDir, { accepted, fallbacks });
+      const entry = await buildRegion(reg, distDir, refDir, { accepted, fallbacks, last, used });
       existing.set(entry.id, entry);
       built.add(entry.id);
       // only now: a region held back after its outline has one state, not published (R49)
       const fallback = fallbacks.get(reg.id);
       if (fallback) reportFallback(reg.id, fallback.step, fallback.faults);
+      // only lists that a built region really used are kept
+      for (const [key, r] of used) {
+        if (r.fresh) newLists.set(key, r.list);
+        if (!r.fresh) note(refused, key, r, reg.id);
+        else if (r.taken) note(taken, key, r, reg.id);
+        else if (r.small) note(small, key, r, reg.id);
+      }
     } catch (e) {
       console.error(`  HELD BACK ${reg.id}: ${e.message || e}`);
-      held.push({ id: reg.id, type: e.type || 'other', message: String(e.message || e), examples: e.examples });
+      const texts = heldTexts(used);
+      for (const t of texts) console.error(`    ${t}`);
+      held.push({ id: reg.id, type: e.type || 'other', message: String(e.message || e), examples: e.examples, ...(texts.length && { lists: texts }) });
       // The published entry and zip stay; a zip of this run or an older one must not be uploaded in its place
       if (refDir) {
         if (published.has(reg.id)) existing.set(reg.id, published.get(reg.id));
@@ -541,6 +640,12 @@ async function main() {
   }
 
   const { count } = writeManifest(distDir, existing);
+  // a list one region refused never replaces the last good one, though another region took it (R54e)
+  for (const [key, list] of newLists) if (!refused.has(key)) keep[key] = list;
+  writeAsset(assetFile, keep);
+  for (const [key, { r, ids }] of refused) reportList(ids, warningText(key, r, [...(taken.get(key)?.ids || []), ...ids]));
+  for (const [key, { r, ids }] of taken) reportList(ids, warningText(key, r, ids, !refused.has(key)), true);
+  for (const [key, { r, ids }] of small) reportSmallLoss(warningText(key, r, ids));
   // kept: published entries this run did not build; publish-maps.sh uploads nothing for them
   const kept = [...existing.values()].filter((p) => !built.has(p.id) && published.get(p.id)?.sha256 === p.sha256).map((p) => p.id);
   fs.writeFileSync(heldFile, JSON.stringify({ held, kept }, null, 2) + '\n');

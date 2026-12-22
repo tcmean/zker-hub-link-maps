@@ -14,8 +14,8 @@ on:
         required: false
         default: ''
   schedule:
-    # Monthly refresh on the 1st at 03:00 UTC
-    - cron: '0 3 1 * *'
+    # Monthly refresh: the 1st, 2nd and 3rd at 03:00 UTC (R58); the later days build only what is still old
+    - cron: '0 3 1-3 * *'
 
 permissions:
   contents: read
@@ -39,21 +39,31 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: '22'
-      - name: Install osmium-tool and zip
-        run: sudo apt-get update && sudo apt-get install -y osmium-tool zip
       # The typed input is only ever read from the environment, and only known ids pass into MAP_REGIONS
       - name: Check the requested regions
         env:
           REGIONS: ${{ github.event.inputs.regions }}
           ACCEPT: ${{ github.event.inputs.accept }}
         run: node tools/maps/failures.mjs regions
+      # On the schedule only what is old (R58); a run started by hand builds what was asked
+      - name: Choose the regions to build
+        id: choose
+        if: ${{ github.event_name == 'schedule' }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node tools/maps/failures.mjs stale
+      - name: Install osmium-tool and zip
+        if: ${{ steps.choose.outputs.none != 'true' }}
+        run: sudo apt-get update && sudo apt-get install -y osmium-tool zip
       # The published packs are the "last good" ones a new build is compared with, and stay for a region that fails
       - name: Download the published packs
         id: published
+        if: ${{ steps.choose.outputs.none != 'true' }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: bash tools/maps/fetch-published.sh $MAP_REGIONS
       - name: Extract regions from Geofabrik PBFs
+        if: ${{ steps.choose.outputs.none != 'true' }}
         run: bash tools/maps/fetch-extract.sh $MAP_REGIONS
       # Runs after a failed extract too: the failed regions are held back and the others are built
       - name: Build region packs and manifest.json
@@ -85,6 +95,10 @@ jobs:
           rc=0
           gh release upload maps-v1 "${zips[@]}" --clobber || rc=1
           [ "$rc" -ne 0 ] || gh release upload maps-v1 tools/maps/dist/manifest.json --clobber || rc=1
+          # The source lists these maps were built with, only after both (R54); a refusal here fails no map
+          if [ "$rc" -eq 0 ] && [ -f tools/maps/dist/last-good-sources.json.gz ]; then
+            gh release upload maps-v1 tools/maps/dist/last-good-sources.json.gz --clobber || node tools/maps/failures.mjs lists-not-kept
+          fi
           node tools/maps/failures.mjs release-verify "$GITHUB_REPOSITORY" maps-v1 tools/maps/dist/manifest.json "${uploading[@]}" || rc=1
           exit "$rc"
       - name: List what was not published
@@ -114,6 +128,7 @@ jobs:
         with:
           node-version: '22'
       - name: Write the issue
+        id: issue
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RESULT: ${{ needs.build-maps.result }}
@@ -121,3 +136,35 @@ jobs:
           REGIONS: ${{ github.event.inputs.regions }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: node tools/maps/issue.mjs
+      # The job could not fetch its own files, or issue.mjs wrote nothing (R55): needs no checkout and no node
+      - name: Say that the run stopped
+        if: ${{ failure() && steps.issue.outputs.written != 'true' }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          text="The run stopped before it could say why; read the log of the first red step.
+
+          Run: $RUN_URL"
+          open=$(gh issue list --repo "$GITHUB_REPOSITORY" --label map-build --state open --json number --jq '.[0].number // empty')
+          if [ -n "$open" ]; then
+            # This is about all seven regions: without the mark, a pass of one region would close the issue (R60)
+            body=$(gh issue view "$open" --repo "$GITHUB_REPOSITORY" --json body --jq .body | tr -d '\r')
+            case "$body" in
+              *'"full":true} -->'*) ;;
+              '<!-- map-build {'*)
+                gh issue edit "$open" --repo "$GITHUB_REPOSITORY" --body "$(printf '%s\n' "$body" |
+                  sed -e '1s/"failed":\[/"failed":["*",/' -e '1s/"\*",\]/"*"]/' -e '1s/} -->$/,"full":true} -->/')" ;;
+            esac
+            # said already, on an earlier day (R58)
+            last=$(gh issue view "$open" --repo "$GITHUB_REPOSITORY" --json body,comments --jq '.comments[-1].body // .body')
+            case "$last" in *"run stopped before it could say why"*) exit 0 ;; esac
+            gh issue comment "$open" --repo "$GITHUB_REPOSITORY" --body "$text"
+            exit 0
+          fi
+          gh label create map-build --repo "$GITHUB_REPOSITORY" --color B60205 --description 'A map build run failed or warned' || true
+          # The first line is issue.mjs's marker, so a later run takes this issue over
+          new=(gh issue create --repo "$GITHUB_REPOSITORY" --title 'Map build failed: the run' --label map-build
+            --body "<!-- map-build {\"failed\":[\"*\"],\"warned\":[],\"full\":true} -->
+          $text")
+          "${new[@]}" --assignee "$GITHUB_REPOSITORY_OWNER" || "${new[@]}"

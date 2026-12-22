@@ -55,7 +55,11 @@ node --max-old-space-size=3500 tools/maps/build-pack.mjs --reference tools/maps/
 bash tools/maps/publish-maps.sh
 ```
 
-A restart runs the same outline and limit checks. If the places a limit check names really changed in OpenStreetMap, run again with the workflow input `accept` (locally `--accept "sg"`): it skips only the comparison with the last good map (a published zip that cannot be read then counts as none), for those regions, never the outline checks and never on the monthly run. Downloads are tried three times before a region fails.
+A restart runs the same outline and limit checks. If the places a limit check names really changed in OpenStreetMap, run again with the workflow input `accept` (locally `--accept "sg"`): it skips only the comparison with the last good map (a published zip that cannot be read then counts as none), for those regions, never the outline checks and never on the monthly run. A release or data.gov.sg download is tried three times; a map data file for up to 15 minutes of waiting, and a transfer that breaks is resumed up to 3 times.
+
+**Source lists that shrink** (`sources.mjs`): the two data.gov.sg camera lists, the LTA school zones and each region's OpenStreetMap cameras. A new list is not used when it cannot be downloaded or read, is empty, or has no record within 100 m of at least 3 and more than 10% of the last good ones (mobile camera sites, of which there are 3: at least 2 and more than 50%). The last good list is then used whole, with its own date, the region is still built, and the run warns (summary and issue). The last good lists are the release asset `last-good-sources.json.gz`, uploaded after the maps and `manifest.json`; `last-good/` in the repository serves a first run or an unreadable asset. `accept` for a region takes its new lists, never an empty or unreadable one and never on the monthly run. With no last good list the region is held back. A list asset that cannot be downloaded or read, is of another version or holds an incomplete list never stops a run: `last-good/` is used. A new list with a record outside its region is not used at all. A loss under the limit is one line in the run's summary; a shrunken list that `accept` takes, and one in a region held for another reason, are named. An issue about "the run" closes only after a run over all seven regions passes.
+
+If the issue job itself cannot fetch its files or write, its last step (no checkout, no node) opens or comments on the same issue with the run's link.
 
 On GitHub a failed run, or one that passed only on a fallback outline, also opens one issue labelled `map-build`, assigned to the repository owner, with the same text (`issue.mjs`, the workflow's second job). It lists every region that was meant to be published and was not. Later runs comment on it; it closes when each of them has been published. Workflow runs go one at a time. A cancelled or timed-out run opens it too when a wanted region was not published, or when a zip and its manifest entry on the release no longer match. A refused `regions` or `accept` value is named in it.
 
@@ -93,7 +97,7 @@ Or automate monthly builds and releases on GitHub Actions with the steps below.
 
 ## Monthly builds on GitHub Actions: step by step
 
-GitHub builds and publishes the maps by itself on the 1st of every month at 03:00 UTC (11:00 in Singapore and Malaysia); it can start late when GitHub is busy. It costs nothing on a public repository. No password, token or secret has to be made.
+GitHub builds and publishes the maps by itself on the 1st, 2nd and 3rd of every month at 03:00 UTC (11:00 in Singapore and Malaysia); it can start late when GitHub is busy. Each of these runs builds only the maps whose published data is more than 5 days old, so after a good run on the 1st the other two end green within a minute and download nothing. A run you start by hand builds what you ask. It costs nothing on a public repository. No password, token or secret has to be made.
 
 Steps checked against GitHub's documentation and the settings of `tcmean/zker-hub-link-maps` on 22 December 2026. The first run on GitHub, that day, stopped at `actions/checkout@v4`; it uses `@v7` since.
 
@@ -132,18 +136,30 @@ This publishes: when every check passes, the new Singapore map replaces the one 
 
 ### Step 5: run all seven maps (optional)
 
-Do Step 3 again with both boxes empty. Otherwise the first full run is the next one on the 1st of the month.
+Do Step 3 again with both boxes empty. Otherwise the first full run is the next scheduled one that finds the maps more than 5 days old.
 
 ### When a build fails
 
 | What you see | What to do |
 |---|---|
 | An issue names one or more regions | Run the workflow again (Step 3) with those ids, separated by spaces, for example `sg my-peninsular` |
-| A download failed | Wait an hour, then the same |
+| A download failed | The run already tried for 15 minutes. Wait some hours and run it again, which gets another GitHub machine; on the 1st and 2nd the next day's run does this by itself |
 | A region is held back because limits changed, and the named places really changed | Run it with the region in **both** boxes. Look at the places first: this skips the comparison with the last good map |
+| A warning that a saved source list was used | The maps are published, with the earlier cameras or school zones. Look at the places it names. If they are really gone, run again with the region in **both** boxes; if not, do nothing |
 | Nothing happened on the 1st | Wait a few hours, then see "GitHub switches the schedule off" |
 
 The issue closes by itself when every region in it has been published. To stop a run, open it and click **Cancel workflow**. Do not start a second run while one is waiting: GitHub keeps only the newest waiting run.
+
+### A refused download
+
+The map data server (Geofabrik) sometimes refuses a GitHub machine for minutes or hours while others are served. In the log of **Extract regions** it looks like this:
+
+```
+curl: (7) Failed to connect to download.geofabrik.de port 443
+  retrying in 30s...
+```
+
+The waits grow (30, 60, 120, then 180 seconds) for up to 15 minutes of waiting a file (a transfer that breaks is resumed, 3 times at most); a 404 stops at once. After one file is given up, the others from that server are tried once each. The maps that could not be built stay as they are. The issue gets no new comment while the runs keep failing in the same way, and closes when a later run succeeds, or when a scheduled run finds the maps it names published, recent and matching `manifest.json`.
 
 ### GitHub switches the schedule off after 60 quiet days
 

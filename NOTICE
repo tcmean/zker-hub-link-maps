@@ -32,6 +32,12 @@ data.gov.sg (Singapore and Peninsular Malaysia packs only — Singapore Open Dat
   https://data.gov.sg/open-data-licence.
 
 
+The last good source lists (tools/maps/last-good/, and last-good-sources.json.gz on the maps-v1 release) are the camera
+records and school zones read from the sources above, kept so that a broken or shrunken source does not take cameras or
+zones out of a map. They are under the same licences: ODbL 1.0 for the OpenStreetMap camera lists (osm-<id>), the Singapore
+Open Data Licence version 1.0 for the data.gov.sg lists (sg-speed, sg-mobile, school-zones).
+
+
 Contributors & tools
 ====================
 - Michael Wilson (ZEEKR 7X Australia Facebook group): contributed the Australian map preparation pipeline using Geofabrik extracts

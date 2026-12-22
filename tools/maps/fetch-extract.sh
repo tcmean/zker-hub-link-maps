@@ -18,18 +18,6 @@ md5of() {
   else md5 -q "$1"; fi
 }
 
-# Three tries with growing waits (10 s and 30 s)
-read -ra waits <<< "${MAPS_RETRY_WAITS-10 30}"
-retry() {
-  local n=0
-  until "$@"; do
-    [ "$n" -lt "${#waits[@]}" ] || return 1
-    echo "  retrying in ${waits[$n]}s..." >&2
-    sleep "${waits[$n]}"
-    n=$((n + 1))
-  done
-}
-
 # Notes why the region being extracted failed (failures.mjs holds the advice for each type) and stops it
 fail_as() {
   node "$here/failures.mjs" record "$dl/failed-$id.json" "$1" "$2"
@@ -37,28 +25,63 @@ fail_as() {
   exit 1
 }
 
-# Resumes a partial file and gives up on a stall of 30 s; a file the server will not resume is started again
+# A map-data file: up to 15 minutes of waiting for a refused server, with growing waits (DECISIONS R58); a 404 stops at once.
+# A transfer that breaks is resumed, 3 times at most, and its time is not waiting (R60). Once one file of a server
+# has been given up, its other files get one try, so that a run does not wait out every one of them.
+rm -f "$dl"/gave-up-*
+waits=(30 60 120 180)
+limit=900
+fetch() { # <url> <file> <curl options...>
+  local url="$1" out="$2"
+  shift 2
+  local host="${url#*//}"
+  local gave="$dl/gave-up-${host%%/*}"
+  local n=0 waited=0 resumed=0 rc code wait
+  while :; do
+    rc=0
+    code="$(curl "$@" -w '%{http_code}' -o "$out" "$url")" || rc=$?
+    [ "$rc" -ne 0 ] || return 0
+    case "$rc" in 22|33|36) rm -f "$out" ;; esac # a file the server will not resume is started again
+    [ "$code" != 404 ] || { echo "  $url answered 404: not tried again" >&2; return 1; }
+    case "$rc:$code" in
+      22:* | 33:* | 36:*) ;;
+      *:200 | *:206) # the server answered and the transfer then broke
+        [ "$resumed" -lt 3 ] || return 1
+        resumed=$((resumed + 1))
+        echo "  the transfer broke (curl $rc): resuming..." >&2
+        sleep 10
+        continue ;;
+    esac
+    [ ! -e "$gave" ] || return 1
+    [ "$waited" -lt "$limit" ] || { : > "$gave"; return 1; }
+    wait="${waits[n < ${#waits[@]} ? n : ${#waits[@]} - 1]}"
+    [ "$wait" -le $((limit - waited)) ] || wait=$((limit - waited))
+    waited=$((waited + wait))
+    echo "  retrying in ${wait}s..." >&2
+    sleep "$wait"
+    n=$((n + 1))
+  done
+}
+
+# Resumes a partial file and gives up on a stall of 30 s
 download() {
-  local rc=0
-  curl -fL -C - --connect-timeout 20 --speed-time 30 --speed-limit 10240 -o "$1" "$2" || rc=$?
-  case "$rc" in 22|33|36) rm -f "$1" ;; esac
-  return "$rc"
+  fetch "$2" "$1" -fL -C - --connect-timeout 20 --speed-time 30 --speed-limit 10240
 }
 
 ensure_extract() {
   local url="$1"
   local file="$dl/$2"
-  retry curl -fsSL --connect-timeout 20 --max-time 30 -o "$file.md5" "$url.md5" || fail_as download "could not download $2.md5"
+  fetch "$url.md5" "$file.md5" -fsSL --connect-timeout 20 --max-time 30 || fail_as download "could not download $2.md5"
   local want
   want="$(cut -d' ' -f1 "$file.md5")"
   if [ ! -f "$file" ] || [ "$(md5of "$file")" != "$want" ]; then
     echo "Downloading $2 (resumable, verified by MD5)..." >&2
-    retry download "$file" "$url" || fail_as download "could not download $2"
+    download "$file" "$url" || fail_as download "could not download $2"
   fi
   if [ "$(md5of "$file")" != "$want" ]; then
     echo "MD5 mismatch on $file; re-downloading cleanly..." >&2
     rm -f "$file"
-    retry download "$file" "$url" || fail_as download "could not download $2"
+    download "$file" "$url" || fail_as download "could not download $2"
   fi
   [ "$(md5of "$file")" = "$want" ] || fail_as checksum "$2 does not match its MD5"
   echo "$file"

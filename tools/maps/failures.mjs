@@ -1,10 +1,13 @@
 // What a run says when a region fails or is held back: the step, the reason, what to do first and how to restart just that
 // region (DECISIONS R34). Every such text is here. Also the retry rule and the check of the workflow's region input.
 //   node tools/maps/failures.mjs regions                          checks $REGIONS and $ACCEPT, writes MAP_* to $GITHUB_ENV
+//   node tools/maps/failures.mjs stale                            on the schedule: which regions are old enough to build
 //   node tools/maps/failures.mjs record <file> <type> <message>   fetch-extract.sh notes why a region failed
 //   node tools/maps/failures.mjs extract-report <dir> <id...>     what fetch-extract.sh prints at its end
 //   node tools/maps/failures.mjs release-check <repo> <tag> <manifest.json> [id being uploaded...]
 //   node tools/maps/failures.mjs release-verify <repo> <tag> <manifest.json> [id uploaded...]
+//   node tools/maps/failures.mjs lists-unread <why>               warning: the list asset could not be downloaded
+//   node tools/maps/failures.mjs lists-not-kept                   warning: the list asset could not be uploaded
 //   node tools/maps/failures.mjs unpublished [id...]              summary line: meant to be published and was not
 //   node tools/maps/failures.mjs published <why> [id...]          the published packs cannot be read
 //   node tools/maps/failures.mjs crashed [id...]                  the build stopped before its end
@@ -46,7 +49,7 @@ export async function retry(fn, log = console.log) {
 }
 
 const TYPES = {
-  download: ['download', 'Usually temporary: restart.'],
+  download: ['download', 'Usually temporary: restart. A scheduled run on the 1st or 2nd is tried again by itself the next day.'],
   checksum: ['checksum', 'The download was damaged; the restart fetches it again.'],
   outline: ['Singapore outline', `All three outlines failed: check the border on OpenStreetMap relation ${SG_RELATION} (https://www.openstreetmap.org/relation/${SG_RELATION}), then restart.`],
   check: ['limit check', 'Do not publish it by hand. Restart after a day, in case OpenStreetMap was being edited; if it repeats, the builder or the data needs a look.'],
@@ -82,6 +85,7 @@ export function failureText(failed) {
     const [step, advice] = TYPES[f.type] || TYPES.other;
     const meanwhile = f.meanwhile ?? (f.publishedKept === false ? 'There is no published version of it yet.' : 'Users keep the current version.');
     const lines = [`${f.id}: ${step}: ${oneLine(f.message)}. ${meanwhile}`, `What to do first: ${advice}`];
+    if (f.lists?.length) lines.push(...f.lists.map((t) => `Also: ${t}`));
     if (f.type === 'check') lines.push(acceptHint(f.id));
     if (f.examples?.length) lines.push(`Examples (lat, lon): ${f.examples.map(([a, o]) => `${a}, ${o}`).join('; ')}`);
     return lines.join('\n');
@@ -125,6 +129,37 @@ export function reportFallback(id, step, why) {
   note({ warning: { id, text } });
   if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${id}: ${text}\n\n`);
   console.log(process.env.GITHUB_ACTIONS ? `::warning title=Map region ${id}::${escape(text)}` : `  WARNING ${id}: ${text}`);
+}
+
+/** A last good source list was used instead of a new one (R54): the regions were built, so there is nothing to restart. */
+export function reportList(ids, text, taken = false) {
+  for (const id of ids) note({ list: { id, text, ...(taken && { taken }) } });
+  if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${ids.join(', ')}: ${text}\n\n`);
+  console.log(process.env.GITHUB_ACTIONS ? `::warning title=Map source list::${escape(text)}` : `  WARNING ${ids.join(' ')}: ${text}`);
+}
+
+const summary = (text) => {
+  if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, text + '\n\n');
+};
+
+/** A loss under the limit: a line on the summary, nothing for the issue (R57e). */
+export function reportSmallLoss(text) {
+  summary(text);
+  console.log(`  ${text}`);
+}
+
+/** The list asset is at fault, so the seed is used: never a reason to stop (R57b, R57c). */
+export function reportListsUnread(why) {
+  const text = `last-good-sources.json.gz from the release is not used (${oneLine(why)}); the lists in the repository are used.`;
+  summary(text);
+  console.log(process.env.GITHUB_ACTIONS ? `::warning title=Map source lists::${escape(text)}` : `  WARNING: ${text}`);
+}
+
+/** The maps are up and the list asset is not: the next run compares with an older one (R54). */
+function reportListsNotKept() {
+  const text = 'the last good source lists could not be uploaded; the maps are published. The next run compares with the lists already there.';
+  if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, text + '\n\n');
+  console.log(process.env.GITHUB_ACTIONS ? `::warning title=Map source lists::${text}` : `  WARNING: ${text}`);
 }
 
 export function reportAccepted(id) {
@@ -213,6 +248,47 @@ function verifyRelease(repo, tag, manifest, uploaded) {
   return !faults.length;
 }
 
+const DAY_MS = 86400000;
+const FRESH_DAYS = 5;
+const day = (yyyymmdd) => Date.UTC(Math.floor(yyyymmdd / 10000), (Math.floor(yyyymmdd / 100) % 100) - 1, yyyymmdd % 100);
+
+/**
+ * The schedule's choice (R58): the regions whose published map data is more than 5 days old, or that have none. A release whose
+ * manifest cannot be read chooses all of them; the step that downloads the packs then says why.
+ */
+function chooseStale(repo, tag) {
+  const published = new Map();
+  let manifest = null;
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'map-stale-'));
+  try {
+    const file = path.join(dir, 'manifest.json');
+    gh('release', 'download', tag, '-p', 'manifest.json', '-O', file, '--repo', repo);
+    manifest = readJson(file);
+    for (const p of manifest.packs) published.set(p.id, p.dataDate);
+  } catch (e) {
+    console.log(`  The published manifest cannot be read (${oneLine(e.stderr || e.message)}): every region is chosen`);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+  const today = Date.parse(process.env.MAPS_TODAY || new Date().toISOString().slice(0, 10));
+  const chosen = regionIds().filter((id) => !(today - day(published.get(id)) <= FRESH_DAYS * DAY_MS));
+  // fresh: not chosen and its zip is the manifest's, so as good as published for the issue (R60)
+  let fresh = [];
+  try {
+    const faults = releaseFaults(releaseAssets(repo, tag), manifest);
+    fresh = regionIds().filter((id) => !chosen.includes(id) && !faults.some((f) => f.id === id));
+  } catch (e) {
+    console.log(`  The release's zips cannot be checked (${oneLine(e.stderr || e.message)})`);
+  }
+  note({ chosen, fresh });
+  const text = chosen.length ? `On the schedule, building: ${chosen.join(' ')}` : `Every published map is ${FRESH_DAYS} days old or less: nothing to build.`;
+  if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, text + '\n\n');
+  console.log(text);
+  // an empty MAP_REGIONS would mean all of them, so "none" is its own output
+  if (chosen.length && process.env.GITHUB_ENV) fs.appendFileSync(process.env.GITHUB_ENV, `MAP_REGIONS=${chosen.join(' ')}\n`);
+  if (!chosen.length && process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, 'none=true\n');
+}
+
 /** One line on the run's summary page: every region the run was meant to publish and did not, whatever stopped it (R49). */
 function reportUnpublished(meant) {
   const file = process.env.MAPS_REPORT;
@@ -247,6 +323,8 @@ function main([command, ...args]) {
     const ids = typedIds('regions', () => checkIds(words(process.env.REGIONS)));
     const accept = typedIds('accept', () => acceptedIds(process.env.ACCEPT));
     if (process.env.GITHUB_ENV) fs.appendFileSync(process.env.GITHUB_ENV, `MAP_REGIONS=${ids.join(' ')}\nMAP_ACCEPT=${accept.join(' ')}\n`);
+  } else if (command === 'stale') {
+    chooseStale(process.env.GITHUB_REPOSITORY || 'tcmean/zker-hub-link-maps', 'maps-v1');
   } else if (command === 'check-ids') {
     checkIds(args);
   } else if (command === 'record') {
@@ -262,6 +340,10 @@ function main([command, ...args]) {
   } else if (command === 'release-verify') {
     const [repo, tag, manifest, ...meant] = args;
     if (!verifyRelease(repo, tag, manifest, meant)) process.exitCode = 1;
+  } else if (command === 'lists-unread') {
+    reportListsUnread(args.join(' '));
+  } else if (command === 'lists-not-kept') {
+    reportListsNotKept();
   } else if (command === 'unpublished') {
     reportUnpublished(args);
   } else if (command === 'published' || command === 'crashed') {
