@@ -23,6 +23,17 @@ node --max-old-space-size=8192 tools/maps/build-pack.mjs
 bash tools/maps/bench-packs.sh
 ```
 
+## Camera rules by country
+
+`camera-rules.json` lists, country by country, whether speed cameras (red-light cameras included) may be in a pack, with the reason, a source and the date checked. It is not legal advice. A country that is not listed counts as no. The country where a camera stands decides (`camera-rules.mjs`):
+
+- Every region in `regions.json` names its `countryCode` and its `neighbours`: those with a land border, and those across the sea whose land lies in the region's box. All allowed: every camera of the region is in the pack.
+- Own country not allowed: no camera from any source.
+- A neighbour not allowed or not listed: only cameras inside the outline of an allowed country, own or neighbour (OSM relations, cut by `fetch-extract.sh` into `countries.opl`; Singapore's is the outline the limits use). One at sea, in a gap or within 10 m of a border line is left out. Without an own outline that closes and holds the region's landmarks the region is held back; an allowed neighbour without a usable outline has its cameras left out, with a line in the run's summary and a warning in the issue.
+- A pack with no camera at all has `camerasFormat` 3, so that an app before 1.1.1 says "App update required"; every other pack stays at 2.
+
+A camera left out is not in the pack, `manifest.json`, the kept source lists, the issue or the log. Speed limits and school zones are unaffected. A list that is missing or damaged stops the build. Both ways of publishing check the finished zips against the list first and upload nothing if one breaks it. The sync of the maps repository removes each kept list in `last-good/` that the list does not allow at that moment, and is refused if it cannot tell.
+
 ## Singapore outline and the hold-back rule
 
 Roads are Singapore roads (default 50, school zones) when they lie inside the Singapore border, in `sg` and in `my-peninsular`. The border comes from the first of these that passes the check (every ring closed, area within 5% of the kept outline, at least 98% of its control points on the right side): this run's OSM relation; the same with gaps of at most 500 m joined; the kept outline `outlines/sg.json`. With a reference, an outline that moves more than 0.2% of its roads to the other country fails too (the kept outline's marks stand in for a reference whose own marks disagree with it). A fallback prints a warning naming the step. The build never rewrites the kept outline; to refresh it from a good extract:

@@ -21,7 +21,8 @@ import {
 } from '../speed-cameras/cameras.mjs';
 import { readOpl, sgOutline } from './outline.mjs';
 import { countByCountry, limitFaults } from './compare.mjs';
-import { RegionError, retry, reportFailed, reportFallback, reportList, reportSmallLoss, reportAccepted, acceptedIds, failureFile, checkIds } from './failures.mjs';
+import { RegionError, retry, reportFailed, reportFallback, reportList, reportSmallLoss, reportOpenBorder, reportAccepted, acceptedIds, failureFile, checkIds } from './failures.mjs';
+import { loadRules, regionRule, publishable, cameraArea, insideAny } from './camera-rules.mjs';
 import { ASSET, choose, heldTexts, lastGood, warningText, writeAsset } from './sources.mjs';
 import { joinChains, landRings, simplify, simplifyRing, clipLines, encodeBackground, shownName } from '../osm-limits/build-background.mjs';
 
@@ -140,10 +141,13 @@ const SG_LISTS = {
 };
 
 /** The list to build with, new or last good (R54); what was done with it goes into `used`. */
-async function sourceList(key, load, { last, accepted, used }) {
+async function sourceList(key, load, { last, accepted, used }, area) {
   // the data.gov.sg lists are Singapore's, whoever uses them
   const { bounds } = cfg.regions.find((r) => 'osm-' + r.id === key) || cfg.regions.find((r) => r.id === 'sg');
-  const r = await choose(key, load, last[key], { accepted, bounds });
+  // A camera that may not be published is out of the new list and of the last good one before they are compared, so it is never
+  // stored or named, and a rule that changed is not taken for a loss (N7). That holds beyond the region's box too (N10c).
+  const only = (list) => list && area ? { ...list, countries: area.countries, records: list.records.filter(area.allows) } : list;
+  const r = await choose(key, async () => only(await load()), only(last[key]), { accepted, bounds, hide: area?.restricted });
   // an impossible list does not stay in the cache either
   if (r.impossible && SG_LISTS[key]) for (const f of [SG_LISTS[key][0], SG_LISTS[key][0] + '.meta.json']) fs.rmSync(f, { force: true });
   used.set(key, r);
@@ -201,17 +205,18 @@ async function readSelection(selFile, onWay) {
   return { camNodes, placeNodes, airports };
 }
 
-/** osmCams: the chosen OpenStreetMap records; osmDate: their date, the header's. */
-async function buildCameras(osmCams, withSgLists, osmDate, sources) {
+/** osmCams: the chosen OpenStreetMap records; osmDate: their date, the header's; allows: where a camera may stand (N6). */
+async function buildCameras(osmCams, withSgLists, osmDate, sources, allows) {
   let allCams = osmCams;
   let speedDate = 0;
   let mobileDate = 0;
   if (withSgLists) {
     const speed = await sgSource('sg-speed', sources);
     const mobile = await sgSource('sg-mobile', sources);
-    speedDate = dateNumber(speed.date);
-    mobileDate = dateNumber(mobile.date);
-    allCams = [...revive(speed), ...revive(mobile), ...allCams];
+    const [speedCams, mobileCams] = [revive(speed).filter(allows), revive(mobile).filter(allows)];
+    speedDate = speedCams.length ? dateNumber(speed.date) : 0;
+    mobileDate = mobileCams.length ? dateNumber(mobile.date) : 0;
+    allCams = [...speedCams, ...mobileCams, ...allCams];
   }
   const cameras = mergeCams(allCams);
   const buffer = encodeCams(cameras, {
@@ -255,11 +260,13 @@ function publishedLimits(zip, id, accepted) {
   }
 }
 
-async function buildRegion(reg, distDir, refDir, { accepted, fallbacks, last, used }) {
+async function buildRegion(reg, distDir, refDir, { accepted, fallbacks, last, used, rules }) {
   const sources = { last, used, accepted: accepted.includes(reg.id) };
   // The lists come before anything that can hold the region back, so that a shrunken one is named then too (R57a)
   const zones = reg.schoolZones === 'sg-lta' ? (await sgSource('school-zones', sources)).records : [];
-  if ((reg.cameraSources || []).includes('sg-lta')) {
+  // Singapore's official lists only where Singapore's and the region's own country may have cameras (N5, N6)
+  const sgLists = (reg.cameraSources || []).includes('sg-lta') && rules.allows('SG') && rules.allows(reg.countryCode);
+  if (sgLists) {
     await sgSource('sg-speed', sources);
     await sgSource('sg-mobile', sources);
   }
@@ -290,7 +297,19 @@ async function buildRegion(reg, distDir, refDir, { accepted, fallbacks, last, us
   const refBuf = refZip && fs.existsSync(refZip) ? publishedLimits(refZip, reg.id, accepted) : null;
   const ways = [];
   const { camNodes, placeNodes, airports } = await readSelection(selFile, (w) => ways.push(w));
-  const osm = await sourceList('osm-' + reg.id, osmCameras(camNodes, ways, osmDateStr), sources);
+  let area;
+  try {
+    area = await cameraArea(rules, reg, osmDir);
+  } catch (e) {
+    // the list is named all the same (R57a), without a position: which may be named cannot be told
+    const key = 'osm-' + reg.id;
+    await sourceList(key, osmCameras(camNodes, ways, osmDateStr), sources, { countries: [], restricted: true, allows: () => true }).catch(() => {});
+    if (used.has(key)) delete used.get(key).gone;
+    throw new RegionError(reg.countryCode === 'SG' ? 'outline' : 'other', e.message);
+  }
+  for (const code of area.missing || []) reportOpenBorder(reg.id, code);
+  const osm = area.countries.length ? await sourceList('osm-' + reg.id, osmCameras(camNodes, ways, osmDateStr), sources, area)
+    : { date: osmDateStr, records: [] };
   // Singapore roads in a pack (its own, or those in Peninsular Malaysia's box, R4) are not Malaysian
   let outline = null;
   if (reg.sgOutline) {
@@ -318,8 +337,7 @@ async function buildRegion(reg, distDir, refDir, { accepted, fallbacks, last, us
   }
 
   // 2. Speed cameras (cameras.bin v2)
-  const { buffer: camsBuf, cameras: mergedCams } = await buildCameras(revive(osm), (reg.cameraSources || []).includes('sg-lta'),
-    dateNumber(osm.date), sources);
+  const { buffer: camsBuf, cameras: mergedCams } = await buildCameras(revive(osm), sgLists, dateNumber(osm.date), sources, area.allows);
   let home = {};
   if (outline) {
     const inSg = reg.iso.includes('SG');
@@ -368,6 +386,9 @@ async function buildRegion(reg, distDir, refDir, { accepted, fallbacks, last, us
   fs.writeFileSync(path.join(stageDir, 'cameras.bin'), camsBuf);
   fs.writeFileSync(path.join(stageDir, 'mapbg.bin'), bgBuf);
 
+  // 3 marks a pack without cameras, which apps before 1.1.1 cannot install: they ask for an update instead (N9)
+  const camerasFormat = mergedCams.length ? 2 : 3;
+
   const packMeta = {
     schemaVersion: cfg.schemaVersion,
     id: reg.id,
@@ -375,7 +396,7 @@ async function buildRegion(reg, distDir, refDir, { accepted, fallbacks, last, us
     country: reg.country,
     dataDate: osmDate,
     limitsFormat: 4,
-    camerasFormat: 2,
+    camerasFormat,
     bgFormat: 1,
     roadCount: stats.records,
     cameraCount: mergedCams.length,
@@ -411,7 +432,7 @@ async function buildRegion(reg, distDir, refDir, { accepted, fallbacks, last, us
     country: reg.country,
     dataDate: osmDate,
     limitsFormat: 4,
-    camerasFormat: 2,
+    camerasFormat,
     bgFormat: 1,
     roadCount: stats.records,
     cameraCount: mergedCams.length,
@@ -479,7 +500,7 @@ const rawDir = path.resolve(here, '..', '..', 'app', 'res', 'raw');
  * (R40): Singapore by outline, every other way of the Peninsular box is Malaysian, wherever its centre lies. mapbg.bin is left
  * as it is: these extracts have no Indonesian or far Thai places and coast, which today's has.
  */
-async function buildBundle(outDir, refFile, accepted) {
+async function buildBundle(outDir, refFile, accepted, rules) {
   const my = cfg.regions.find((r) => r.id === 'my-peninsular');
   const sg = cfg.regions.find((r) => r.id === 'sg');
   const myDir = path.join(cacheDir, 'osm-' + my.id);
@@ -499,6 +520,12 @@ async function buildBundle(outDir, refFile, accepted) {
   const used = new Map();
   const taking = (...ids) => ({ last, used, accepted: ids.some((id) => accepted.includes(id)) });
   const osmLists = [];
+  // Singapore and Malaysia are the bundled map's own countries: where a neighbour is not allowed, only what is inside them (N8)
+  const [myRule, sgRule] = [regionRule(rules, my), regionRule(rules, sg)];
+  let allows = () => true;
+  if (myRule.restricted || sgRule.restricted || !myRule.countries.length || !sgRule.countries.length) {
+    ({ allows } = await insideAny(['SG', 'MY'].filter((c) => rules.allows(c)), 'MY', myDir, my.landmarks));
+  }
   for (const [dir, reg] of [[myDir, my], [sgDir, sg]]) {
     // The Peninsular extract is its box already; of Singapore's only what lies in Singapore or in that box is taken
     const taken = (p) => dir === myDir || inSg(p) || inBox(p);
@@ -516,15 +543,17 @@ async function buildBundle(outDir, refFile, accepted) {
   const cams = new Map();
   let camDate = osmDate;
   for (const [reg, load, taken] of osmLists) {
-    const list = await sourceList('osm-' + reg.id, load, taking(reg.id));
+    const area = await cameraArea(rules, reg, reg === my ? myDir : sgDir);
+    if (!area.countries.length) continue;
+    const list = await sourceList('osm-' + reg.id, load, taking(reg.id), area);
     camDate = Math.min(camDate, dateNumber(list.date));
-    for (const r of revive(list)) if (taken(r)) cams.set(r.id, r);
+    for (const r of revive(list)) if (taken(r) && allows(r)) cams.set(r.id, r);
   }
   const zones = (await sgSource('school-zones', taking(sg.id, my.id))).records;
   const { buffer: limitsBuf, stats } = encodeRoads(ways, osmDate, zones, EXPANDED_UNTAGGED_CLASSES);
   if (refBuf) checkLimits(refBuf, limitsBuf, refFile, [sg, my]);
   else console.log('  Limit check SKIPPED: no reference limits.bin');
-  const { buffer: camsBuf, cameras } = await buildCameras([...cams.values()], true, camDate, taking(sg.id, my.id));
+  const { buffer: camsBuf, cameras } = await buildCameras([...cams.values()], rules.allows('SG'), camDate, taking(sg.id, my.id), allows);
   for (const [key, r] of used) {
     if (r.problem) {
       const ids = key.startsWith('osm-') ? [key.slice(4)] : [sg.id, my.id];
@@ -565,9 +594,20 @@ function readPublished(refDir) {
 }
 
 async function main() {
+  // before anything is built: a list that cannot be used, or a region that does not name its countries, stops the run
+  let rules;
+  try {
+    rules = loadRules();
+    for (const r of cfg.regions) regionRule(rules, r);
+  } catch (e) {
+    // for the issue, which would else call it a crash (N10e)
+    const ids = checkIds(posArgs());
+    reportFailed((ids.length ? ids : cfg.regions.map((r) => r.id)).map((id) => ({ id, type: 'cameras', message: e.message })));
+    throw e;
+  }
   if (process.argv.includes('--bundle')) {
     const out = path.resolve(arg('--out', rawDir));
-    await buildBundle(out, path.resolve(arg('--reference', out), 'limits.bin'), acceptedIds(arg('--accept', '')));
+    await buildBundle(out, path.resolve(arg('--reference', out), 'limits.bin'), acceptedIds(arg('--accept', '')), rules);
     return;
   }
   const distDir = path.resolve(arg('--out', path.join(here, 'dist')));
@@ -600,7 +640,7 @@ async function main() {
   const built = new Set();
   // the last good lists as the run found them, what the asset will hold, and the warnings by list
   const last = lastGood(seedDir, refDir && path.join(refDir, ASSET));
-  const keep = { ...last };
+  const keep = Object.fromEntries(Object.entries(last).filter(([key, list]) => publishable(rules, cfg.regions, key, list)));
   const newLists = new Map();
   const refused = new Map();
   const taken = new Map();
@@ -609,7 +649,7 @@ async function main() {
   for (const reg of regs) {
     const used = new Map();
     try {
-      const entry = await buildRegion(reg, distDir, refDir, { accepted, fallbacks, last, used });
+      const entry = await buildRegion(reg, distDir, refDir, { accepted, fallbacks, last, used, rules });
       existing.set(entry.id, entry);
       built.add(entry.id);
       // only now: a region held back after its outline has one state, not published (R49)
@@ -617,7 +657,9 @@ async function main() {
       if (fallback) reportFallback(reg.id, fallback.step, fallback.faults);
       // only lists that a built region really used are kept
       for (const [key, r] of used) {
-        if (r.fresh) newLists.set(key, r.list);
+        // a region's own list, also the last good one, is stored as the rules filtered it
+        if (key.startsWith('osm-')) keep[key] = r.list;
+        else if (r.fresh) newLists.set(key, r.list);
         if (!r.fresh) note(refused, key, r, reg.id);
         else if (r.taken) note(taken, key, r, reg.id);
         else if (r.small) note(small, key, r, reg.id);

@@ -1,4 +1,4 @@
-{"date":"2026-12-20","records":[
+{"date":"2026-12-20","countries":["AU"],"records":[
 {"lat":-27.5973715,"lon":152.8353603,"kind":"fixed","bearing":null,"src":4,"id":"21475863"},
 {"lat":-27.4553974,"lon":153.0380595,"kind":"fixed","bearing":null,"src":4,"id":"26336350"},
 {"lat":-27.6884069,"lon":153.1908097,"kind":"fixed","bearing":null,"src":4,"id":"26349509"},

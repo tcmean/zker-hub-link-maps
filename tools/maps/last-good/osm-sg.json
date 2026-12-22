@@ -1,4 +1,4 @@
-{"date":"2026-12-20","records":[
+{"date":"2026-12-20","countries":["SG","MY"],"records":[
 {"lat":1.2980856,"lon":103.7817746,"kind":"fixed","bearing":301,"src":4,"id":"148118888"},
 {"lat":1.2982483,"lon":103.7818516,"kind":"fixed","bearing":120,"src":4,"id":"148144751"},
 {"lat":1.3821867,"lon":103.7755796,"kind":"fixed","bearing":170,"src":4,"id":"158003529"},

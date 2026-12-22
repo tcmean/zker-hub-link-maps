@@ -1,7 +1,5 @@
-{"date":"2026-12-20","records":[
+{"date":"2026-12-20","countries":["MY"],"records":[
 {"lat":5.1845011,"lon":115.6290672,"kind":"fixed","bearing":null,"src":4,"id":"3245903334"},
-{"lat":4.8765115,"lon":114.9204017,"kind":"fixed","bearing":null,"src":4,"id":"5089448814"},
-{"lat":4.8734099,"lon":114.9167989,"kind":"fixed","bearing":null,"src":4,"id":"5089469737"},
 {"lat":2.3896664,"lon":112.132183,"kind":"fixed","bearing":226,"src":4,"id":"11789095438"},
 {"lat":2.3885561,"lon":112.1308906,"kind":"fixed","bearing":46,"src":4,"id":"11789095441"},
 {"lat":4.4125278,"lon":114.0106845,"kind":"fixed","bearing":50,"src":4,"id":"12298684951"},

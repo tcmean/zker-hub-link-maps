@@ -81,13 +81,15 @@ jobs:
           shopt -s nullglob
           zips=(tools/maps/dist/*.zip)
           [ "${#zips[@]}" -gt 0 ] || { echo "No region was built: the release is left as it is."; exit 0; }
+          # The zips that stay should be the ones manifest.json describes (R43); one that is not does not stop the others (R49)
+          uploading=()
+          for z in "${zips[@]}"; do n="${z##*/}"; uploading+=("${n%.zip}"); done
+          # The last gate: no finished pack that breaks the camera rules by country is uploaded
+          node tools/maps/camera-rules.mjs check tools/maps/dist "${uploading[@]}"
           if ! gh release view maps-v1 >/dev/null 2>&1; then
             gh release create maps-v1 --title "Offline Map Packs (v1)" --notes "Automated OSM + open data regional packs for Zker Hub Link."
             new=1
           fi
-          # The zips that stay should be the ones manifest.json describes (R43); one that is not does not stop the others (R49)
-          uploading=()
-          for z in "${zips[@]}"; do n="${z##*/}"; uploading+=("${n%.zip}"); done
           if [ -z "${new:-}" ]; then
             node tools/maps/failures.mjs release-check "$GITHUB_REPOSITORY" maps-v1 tools/maps/dist/manifest.json "${uploading[@]}"
           fi

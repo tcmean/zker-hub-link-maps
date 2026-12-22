@@ -62,11 +62,13 @@ stage_and_scan_pipeline() {
 
     # Explicit allowlist of pipeline source files (never copies .cache/, dist/, app/, keys, or captures)
     mkdir -p "$stage/tools/maps/outlines"
-    for f in regions.json fetch-extract.sh fetch-published.sh build-pack.mjs outline.mjs compare.mjs failures.mjs issue.mjs sources.mjs outlines/sg.json bench-packs.sh publish-maps.sh build-maps.yml README.md; do
+    for f in regions.json fetch-extract.sh fetch-published.sh build-pack.mjs outline.mjs compare.mjs failures.mjs issue.mjs sources.mjs camera-rules.mjs camera-rules.json outlines/sg.json bench-packs.sh publish-maps.sh build-maps.yml README.md; do
         cp "$repoRoot/tools/maps/$f" "$stage/tools/maps/$f"
     done
     mkdir -p "$stage/tools/maps/last-good"
     cp "$repoRoot/tools/maps/last-good/"*.json "$stage/tools/maps/last-good/"
+    # only what the camera list allows at this moment (N10a)
+    node "$here/camera-rules.mjs" lists "$stage/tools/maps/last-good" || fail "the kept camera lists cannot be filtered by the camera rules. Nothing was synced."
     cp "$repoRoot/tools/osm-limits/"*.mjs "$stage/tools/osm-limits/"
     cp "$repoRoot/tools/speed-cameras/"*.mjs "$stage/tools/speed-cameras/"
     cat > "$stage/.gitignore" <<'EOF'
@@ -300,6 +302,8 @@ fi
 # The zips that stay should be the ones manifest.json describes (R43); one that is not does not stop the others (R49)
 uploading=()
 for z in "${zipFiles[@]}"; do n="${z##*/}"; uploading+=("${n%.zip}"); done
+# The last gate: no finished pack that breaks the camera rules by country is uploaded
+node "$here/camera-rules.mjs" check "$outDir" "${uploading[@]}" || fail "a pack breaks the camera rules. Nothing was uploaded."
 if [ "$releaseExists" -eq 1 ]; then
     node "$here/failures.mjs" release-check "$ghRepo" "$tag" "$manifest" "${uploading[@]}" || fail "the release cannot be checked. Nothing was uploaded."
 fi

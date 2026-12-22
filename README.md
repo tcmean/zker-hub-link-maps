@@ -28,6 +28,10 @@ Each `<id>.zip` contains exactly four flat files:
 
 ---
 
+## Speed cameras by country
+
+Cameras are left out of a pack where a country does not allow camera warnings, or where that is not settled: the list, with reasons and sources, is [`tools/maps/camera-rules.json`](https://github.com/tcmean/zker-hub-link-maps/blob/main/tools/maps/camera-rules.json). A country that is not listed counts as not allowed. It is not legal advice; check the law where you drive.
+
 ## Rebuilding or forking
 
 Requires `osmium-tool` (`sudo apt install osmium-tool` or `brew install osmium-tool`), `node` (v20+), `curl`, and `zip`.

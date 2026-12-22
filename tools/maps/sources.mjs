@@ -46,7 +46,7 @@ function outside(records, bounds) {
  * impossible? }; throws when the new list is bad and there is no last good one. accepted takes a short list, never an empty,
  * unreadable or impossible one. What vanished is always said (R57): refused (acceptable), taken by accept, or small.
  */
-export async function choose(key, load, last, { accepted = false, bounds } = {}) {
+export async function choose(key, load, last, { accepted = false, bounds, hide = false } = {}) {
     const kept = last?.records.length ? last : null;
     let next;
     let error;
@@ -60,7 +60,7 @@ export async function choose(key, load, last, { accepted = false, bounds } = {})
     const bad = next && outside(next.records, bounds);
     if (error || !next.records.length || bad) {
         const problem = error ? `the new list could not be downloaded or read (${String(error.message).split('\n')[0]})`
-            : bad ? `the new list has a record that is no place in its region (${bad.lat}, ${bad.lon})` : 'the new list is empty';
+            : bad ? `the new list has a record that is no place in its region${hide ? '' : ` (${bad.lat}, ${bad.lon})`}` : 'the new list is empty';
         if (!kept) throw new RegionError(error?.type || 'other', `${label(key)}: ${problem}, and there is no last good list`);
         return { list: kept, fresh: false, problem, ...(bad && { impossible: true }) };
     }

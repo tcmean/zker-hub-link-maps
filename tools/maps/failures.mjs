@@ -55,6 +55,7 @@ const TYPES = {
   check: ['limit check', 'Do not publish it by hand. Restart after a day, in case OpenStreetMap was being edited; if it repeats, the builder or the data needs a look.'],
   reference: ['published pack', 'Look at that zip on the release. If it is damaged, run again with accept for this region: the new pack is then compared with nothing.'],
   release: ['release check', 'Restart these regions: that uploads their zips and manifest.json together.'],
+  cameras: ['camera rules', 'Nothing was uploaded. Do not publish it by hand: the builder or the list in camera-rules.json needs a look.'],
   other: ['error', 'Read the reason and the log above, then restart.'],
 };
 
@@ -141,6 +142,15 @@ export function reportList(ids, text, taken = false) {
 const summary = (text) => {
   if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, text + '\n\n');
 };
+
+/** An allowed neighbour's border that cannot be used (N10f): the region was built without that country's cameras. */
+export function reportOpenBorder(id, code) {
+  const text = `no usable outline of ${code}: its cameras are left out`;
+  note({ list: { id, text, open: true } });
+  summary(`${id}: ${text}`);
+  console.log(`  ${id}: ${text}`);
+  if (process.env.GITHUB_ACTIONS) console.log(`::warning title=Map region ${id}::${escape(text)}`);
+}
 
 /** A loss under the limit: a line on the summary, nothing for the issue (R57e). */
 export function reportSmallLoss(text) {
@@ -352,6 +362,9 @@ function main([command, ...args]) {
       ? `The published manifest cannot be read, so nothing was uploaded (${oneLine(why)}). Users keep the current versions.\n\nWhat to do first: usually temporary, restart. If the maps-v1 release has packs but no manifest.json, upload the last good manifest.json to it first.`
       : 'The build stopped before its end (out of memory or a crash), so nothing was uploaded. Users keep the current versions.\n\nWhat to do first: restart; if it repeats, read the log of the build step.',
     restartText(checkIds(ids))].join('\n\n') + '\n';
+    // a reason already noted (a camera list that cannot be used) is not a crash
+    const report = process.env.MAPS_REPORT;
+    if (command === 'crashed' && report && fs.existsSync(report) && fs.readFileSync(report, 'utf8').includes('"failed"')) return;
     note({ general: command === 'published' ? `the published manifest cannot be read: ${oneLine(why)}` : 'the build stopped before its end (out of memory or a crash)' });
     emit(text, [`::error title=Map build failed::${command === 'published' ? 'the published manifest cannot be read' : 'the build stopped before its end'}`]);
   } else {

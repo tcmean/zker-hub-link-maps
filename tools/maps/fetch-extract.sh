@@ -101,17 +101,17 @@ for (const r of regs) {
   // osmium -b takes west,south,east,north; regions.json stores [south,west,north,east]
   const bufBbox = `${r.bounds[1]},${r.bounds[0]},${r.bounds[3]},${r.bounds[2]}`;
   const bgBbox = `${r.bgBox[1]},${r.bgBox[0]},${r.bgBox[3]},${r.bgBox[2]}`;
-  console.log([r.id, ex.url, ex.file, r.isoTag, r.iso.join(","), bufBbox, bgBbox, r.sgOutline ? 1 : 0].join("|"));
+  console.log([r.id, ex.url, ex.file, r.isoTag, r.iso.join(","), bufBbox, bgBbox, r.sgOutline ? 1 : 0, r.neighbours?.length ? [r.countryCode, ...r.neighbours].join(",") : ""].join("|"));
 }
 ' "$here/regions.json" "$@")
 
 extract_region() {
-  IFS='|' read -r id url pbfFile isoTag isoList bufBbox bgBbox sgOutline <<< "$1"
+  IFS='|' read -r id url pbfFile isoTag isoList bufBbox bgBbox sgOutline countries <<< "$1"
   echo "=== Extracting $id ==="
   out="$dl/osm-$id"
   mkdir -p "$out"
   # An older extract must not be built as if it were this run's
-  rm -f "$out/sel.opl" "$out/sg-outline.opl" "$dl/failed-$id.json"
+  rm -f "$out/sel.opl" "$out/sg-outline.opl" "$out/countries.opl" "$dl/failed-$id.json"
   pbf="$(ensure_extract "$url" "$pbfFile")"
   osmium fileinfo -g header.option.osmosis_replication_timestamp "$pbf" > "$out/osm-date.txt"
   echo "  OSM date: $(cat "$out/osm-date.txt")"
@@ -137,6 +137,15 @@ extract_region() {
     osmium tags-filter "$pbf" r/ISO3166-1=SG -o "$out/sg-outline.osm.pbf" --overwrite
     osmium add-locations-to-ways "$out/sg-outline.osm.pbf" -o "$out/sg-outline.opl" --overwrite
     rm -f "$out/sg-outline.osm.pbf"
+  fi
+
+  # The borders of the own country and its neighbours, for a region with land neighbours: which cameras may be in its pack
+  # (camera-rules.mjs)
+  if [ -n "$countries" ]; then
+    IFS=',' read -ra codes <<< "$countries"
+    osmium tags-filter "$pbf" "${codes[@]/#/r/ISO3166-1=}" -o "$out/countries.osm.pbf" --overwrite
+    osmium add-locations-to-ways "$out/countries.osm.pbf" -o "$out/countries.opl" --overwrite
+    rm -f "$out/countries.osm.pbf"
   fi
 
   # Coastline & borders for mapbg.bin
