@@ -87,57 +87,98 @@ bash tools/maps/publish-maps.sh --dry-run
 bash tools/maps/publish-maps.sh
 ```
 
-Or automate monthly builds and releases on GitHub Actions using the guided steps below.
+Or automate monthly builds and releases on GitHub Actions with the steps below.
 
 ---
 
-## Guided Setup: GitHub Actions on `tcmean/zker-hub-link-maps`
+## Monthly builds on GitHub Actions: step by step
 
-Follow these steps when you are ready to move map builds from your local machine to GitHub Actions (runs on `ubuntu-latest` for free on public repos, monthly on the 1st at 03:00 UTC, or on demand).
+GitHub builds and publishes the maps by itself on the 1st of every month at 03:00 UTC (11:00 in Singapore and Malaysia); it can start late when GitHub is busy. It costs nothing on a public repository. No password, token or secret has to be made.
 
-### Step 1 — Ensure `tcmean/zker-hub-link-maps` exists as a public repo
+Steps checked against GitHub's documentation and the settings of `tcmean/zker-hub-link-maps` on 22 December 2026. The first run on GitHub, that day, stopped at `actions/checkout@v4`; it uses `@v7` since.
 
-If you haven't created it yet:
+### Step 1: check that it is switched on (once)
+
+1. Open https://github.com/tcmean/zker-hub-link-maps/settings/actions (**Settings > Actions > General**).
+2. Under **Actions permissions**, **Allow all actions and reusable workflows** is selected. If you change it, click **Save**.
+3. Leave **Workflow permissions** on the read-only choice. The workflow asks for the extra rights it needs by itself.
+4. Open https://github.com/tcmean/zker-hub-link-maps/actions. **Build & Publish Offline Map Packs** is in the left sidebar.
+
+### Step 2: turn on failure emails (once)
+
+GitHub's default for these is not to notify.
+
+1. Open https://github.com/notifications, then **Manage notifications > Notification settings**.
+2. Under **System**, then **Actions**, open the **Don't notify** menu.
+3. Choose **Email** (and **On GitHub** if you like), and **Only notify for failed workflows**. Click **Save**.
+
+A failed build also opens an issue labelled `map-build`, assigned to the owner of the repository.
+
+### Step 3: test run with one map
+
+1. Open https://github.com/tcmean/zker-hub-link-maps/actions/workflows/build-maps.yml.
+2. Above the list of runs, click **Run workflow**. Leave **Branch** on `main`.
+3. In the first box (region IDs) type `sg`. Leave the second box (changes you have looked at) empty.
+4. Click the green **Run workflow** button. Reload the page after a few seconds if the run is not in the list.
+5. Click the run to follow it. Two jobs show: `build-maps`, then `report-issue`. Click a job to read its log.
+
+This publishes: when every check passes, the new Singapore map replaces the one on the release. The other maps stay.
+
+### Step 4: check the result
+
+- Green tick on both jobs: done. On https://github.com/tcmean/zker-hub-link-maps/releases/tag/maps-v1, `sg.zip` and `manifest.json` have a new time.
+- In the app: **Speed limit > Maps > Check for updates**. An update is offered only when the map data is from a later day than the installed map.
+- Red cross on `build-maps`: open the **Issues** tab. The `map-build` issue names the region, the reason and how to restart it. Users keep the map they have.
+
+### Step 5: run all seven maps (optional)
+
+Do Step 3 again with both boxes empty. Otherwise the first full run is the next one on the 1st of the month.
+
+### When a build fails
+
+| What you see | What to do |
+|---|---|
+| An issue names one or more regions | Run the workflow again (Step 3) with those ids, separated by spaces, for example `sg my-peninsular` |
+| A download failed | Wait an hour, then the same |
+| A region is held back because limits changed, and the named places really changed | Run it with the region in **both** boxes. Look at the places first: this skips the comparison with the last good map |
+| Nothing happened on the 1st | Wait a few hours, then see "GitHub switches the schedule off" |
+
+The issue closes by itself when every region in it has been published. To stop a run, open it and click **Cancel workflow**. Do not start a second run while one is waiting: GitHub keeps only the newest waiting run.
+
+### GitHub switches the schedule off after 60 quiet days
+
+In a public repository GitHub disables scheduled workflows when there was no repository activity for 60 days. Its documentation does not say whether publishing a map counts as activity, or whether it tells you. So look at the Actions page early each month:
+
+1. Open the workflow's page (link in Step 3). If it is disabled, the page says so and shows **Enable workflow**. Click it.
+2. Start a run by hand (Step 3, both boxes empty) if the 1st was missed.
+
+Or in a terminal:
 
 ```bash
-gh repo create tcmean/zker-hub-link-maps --public
+gh workflow enable build-maps.yml --repo tcmean/zker-hub-link-maps
 ```
 
-### Step 2 — Sync the pipeline & workflow in one command
+```bash
+gh workflow run build-maps.yml --repo tcmean/zker-hub-link-maps
+```
 
-`publish-maps.sh` handles cloning/updating `~/Dev/projects/zker-hub-link-maps`, copying the exact required files (`tools/maps/`, `tools/osm-limits/`, `tools/speed-cameras/`, `.github/workflows/build-maps.yml`, and `.gitignore`), committing, and pushing to `main` — no manual copying needed:
+### Changing the builder
+
+The files are edited in the app's repository, never in the maps repository. Rehearse, then send them:
 
 ```bash
-# Rehearse first
 bash tools/maps/publish-maps.sh --sync-only --dry-run
+```
 
-# Sync and push to tcmean/zker-hub-link-maps (prompts to confirm)
+```bash
 bash tools/maps/publish-maps.sh --sync-only
 ```
 
-*(You can also combine syncing with a pack release publish anytime via `bash tools/maps/publish-maps.sh --sync-repo`.)*
+A new region goes in `tools/maps/regions.json`; after a sync and a run, installed apps offer it without an app update.
 
-### Step 3 — Check GitHub Actions permissions
+### Good to know
 
-In GitHub, open **`tcmean/zker-hub-link-maps` → Settings → Actions → General**:
-- Ensure Actions are enabled.
-- `build-maps.yml` already declares `permissions: contents: write`, so `GITHUB_TOKEN` can create and update the `maps-v1` release without any personal access token (PAT).
+- `actions/checkout` must be 6.0.3 or newer (the workflow uses `@v7`): the maps repository stores its commits in Git's SHA-256 format, which older versions cannot fetch ("couldn't find remote ref").
+- A job may run for 6 hours at most, on a machine with 4 processors, 16 GB of memory and 14 GB of disk. The downloads and cut files of all seven regions take about 2.5 GB.
 
-### Step 4 — Run your first workflow manually
-
-1. Open **`tcmean/zker-hub-link-maps` → Actions → Build & Publish Offline Map Packs**.
-2. Click **Run workflow** (branch `main`).
-3. Leave **regions** blank to build and publish all 7 regions (`sg`, `my-peninsular`, `my-east`, `au-vic`, `au-nsw`, `au-qld`, `au-wa`) together with a complete `manifest.json`.
-   - *(Note: passing specific region IDs like `sg au-vic` is useful for a quick test, but `build-pack.mjs` writes `manifest.json` only for the regions built in that run — always leave **regions** blank for full production publishes.)*
-4. Wait ~10–20 minutes for `osmium-tool`, `build-pack.mjs`, and `gh release upload` to finish.
-
-### Step 5 — Verify the release
-
-Open **`tcmean/zker-hub-link-maps` → Releases → `maps-v1`** and confirm:
-- All 7 `<id>.zip` files and `manifest.json` are attached.
-- `build-maps.yml` uploads `*.zip` first and `manifest.json` last (`--clobber`), so cars checking for updates mid-run never see a mismatched hash.
-- In the app, go to **Speed limit → Maps → Check for updates** and verify all 7 regions appear with the latest date.
-
-### Ongoing maintenance
-- **Automatic monthly updates:** Runs on the 1st of every month at 03:00 UTC (`cron: '0 3 1 * *'`).
-- **Adding a new region or updating the pipeline later:** Edit `tools/maps/regions.json` here in `Zker Hub Link`, run `bash tools/maps/publish-maps.sh --sync-only`, and trigger **Run workflow** — existing apps will pick up new regions automatically on the next **Check for updates** with no app update required.
+GitHub's own pages: [run a workflow by hand](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow), [notifications](https://docs.github.com/en/subscriptions-and-notifications/how-tos/managing-github-actions-notifications), [schedules](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows), [enable a workflow](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/disable-and-enable-workflows).
