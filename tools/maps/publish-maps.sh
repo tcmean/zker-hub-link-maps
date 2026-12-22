@@ -61,13 +61,15 @@ stage_and_scan_pipeline() {
     cp "$repoRoot/tools/maps/build-maps.yml" "$stage/.github/workflows/build-maps.yml"
 
     # Explicit allowlist of pipeline source files (never copies .cache/, dist/, app/, keys, or captures)
-    for f in regions.json fetch-extract.sh build-pack.mjs bench-packs.sh publish-maps.sh build-maps.yml README.md; do
+    mkdir -p "$stage/tools/maps/outlines"
+    for f in regions.json fetch-extract.sh fetch-published.sh build-pack.mjs outline.mjs compare.mjs failures.mjs issue.mjs outlines/sg.json bench-packs.sh publish-maps.sh build-maps.yml README.md; do
         cp "$repoRoot/tools/maps/$f" "$stage/tools/maps/$f"
     done
     cp "$repoRoot/tools/osm-limits/"*.mjs "$stage/tools/osm-limits/"
     cp "$repoRoot/tools/speed-cameras/"*.mjs "$stage/tools/speed-cameras/"
     cat > "$stage/.gitignore" <<'EOF'
 tools/maps/dist/
+tools/maps/reference/
 tools/maps/.cache/
 tools/osm-limits/.cache/
 tools/speed-cameras/.cache/
@@ -248,10 +250,30 @@ for (const p of m.packs) {
 }
 ' "$manifest" "$ghRepo" "$tag")" || fail "manifest.json validation failed."
 
+# Regions the build held back or did not build (held.json): their published zips stay, so nothing of theirs is uploaded
+held=' '
+if [ -f "$outDir/held.json" ]; then
+    held="$(node -e '
+const fs = require("fs");
+const { held: h, kept = [] } = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
+const listed = new Set(JSON.parse(fs.readFileSync(process.argv[2], "utf8")).packs.map((p) => p.id));
+const lost = h.filter((x) => !x.publishedKept && listed.has(x.id)).map((x) => x.id);
+if (lost.length) {
+    console.error("Held back without the published entry: " + lost.join(", ") + ". Build again with --reference <folder of the published packs>.");
+    process.exit(1);
+}
+process.stdout.write(" " + h.map((x) => x.id).concat(kept).join(" ") + " ");
+' "$outDir/held.json" "$manifest")" || fail "held.json: a held-back region would not keep its published entry."
+fi
+
 zipFiles=()
 summaryLines=()
 while IFS=$'\t' read -r id name dataDate wantBytes wantSha url; do
     [ -n "$id" ] || continue
+    if [[ "$held" == *" $id "* ]]; then
+        summaryLines+=("  $id ($name): not rebuilt, the published pack stays")
+        continue
+    fi
     zip="$outDir/$id.zip"
     [ -f "$zip" ] || fail "pack zip missing for '$id': $zip"
     gotBytes="$(file_size "$zip")"
@@ -271,6 +293,13 @@ done <<< "$packRows"
 releaseExists=0
 if gh release view "$tag" --repo "$ghRepo" >/dev/null 2>&1; then
     releaseExists=1
+fi
+
+# The zips that stay should be the ones manifest.json describes (R43); one that is not does not stop the others (R49)
+uploading=()
+for z in "${zipFiles[@]}"; do n="${z##*/}"; uploading+=("${n%.zip}"); done
+if [ "$releaseExists" -eq 1 ]; then
+    node "$here/failures.mjs" release-check "$ghRepo" "$tag" "$manifest" "${uploading[@]}" || fail "the release cannot be checked. Nothing was uploaded."
 fi
 
 manifestSize="$(file_size "$manifest")"
@@ -320,9 +349,13 @@ fi
 if [ "$releaseExists" -eq 0 ]; then
     gh release create "$tag" --repo "$ghRepo" --title "Offline Map Packs ($tag)" --notes-file "$notes"
 fi
-gh release upload "$tag" "${zipFiles[@]}" --repo "$ghRepo" --clobber
-gh release upload "$tag" "$manifest" --repo "$ghRepo" --clobber
-if [ "$releaseExists" -eq 1 ]; then
+uploaded=1
+gh release upload "$tag" "${zipFiles[@]}" --repo "$ghRepo" --clobber || uploaded=0
+[ "$uploaded" -eq 0 ] || gh release upload "$tag" "$manifest" --repo "$ghRepo" --clobber || uploaded=0
+verified=1
+node "$here/failures.mjs" release-verify "$ghRepo" "$tag" "$manifest" "${uploading[@]}" || verified=0
+if [ "$releaseExists" -eq 1 ] && [ "$uploaded" -eq 1 ]; then
     gh release edit "$tag" --repo "$ghRepo" --notes-file "$notes"
 fi
+[ "$uploaded" -eq 1 ] && [ "$verified" -eq 1 ] || fail "not everything was published or agrees with the release: see above."
 echo "Published ${#zipFiles[@]} map pack(s) and manifest.json to $ghRepo ($tag)."

@@ -23,9 +23,61 @@ node --max-old-space-size=8192 tools/maps/build-pack.mjs
 bash tools/maps/bench-packs.sh
 ```
 
+## Singapore outline and the hold-back rule
+
+Roads are Singapore roads (default 50, school zones) when they lie inside the Singapore border, in `sg` and in `my-peninsular`. The border comes from the first of these that passes the check (every ring closed, area within 5% of the kept outline, at least 98% of its control points on the right side): this run's OSM relation; the same with gaps of at most 500 m joined; the kept outline `outlines/sg.json`. With a reference, an outline that moves more than 0.2% of its roads to the other country fails too (the kept outline's marks stand in for a reference whose own marks disagree with it). A fallback prints a warning naming the step. The build never rewrites the kept outline; to refresh it from a good extract:
+
+```bash
+node tools/maps/outline.mjs --refresh tools/maps/.cache/osm-sg/sg-outline.opl 2026-12-20T21:21:20Z
+```
+
+With `--reference <folder of the published zips and manifest.json>`, a pack is held back when, of up to 200,000 sampled points that had a limit, more than 1% have none, more than 5% show another limit, or a 5 km square with at least 40 of them lost more than 10%; also when a road named in `mustHave` (`regions.json`) lost its limit. With `--reference` a region that is not built keeps its published entry: an older zip in the output folder is not offered. A region that fails that or any other step is held back alone: its published zip and manifest entry stay, the others are built, `held.json` names it and the exit status is 1. Without a reference for a region that check is SKIPPED.
+
+## If a region fails
+
+The run ends with a failed status and says, for each failed region, the step, the reason, what to do first and how to restart just that region. On GitHub it is on the run's summary page; on this computer, in the terminal. The other regions are published, and users keep the current version of a failed one.
+
+Restart on GitHub: **Actions > Build & Publish Offline Map Packs > Run workflow**, `regions` = the failed ids, for example `sg my-peninsular`. On this computer (here for `sg`):
+
+```bash
+bash tools/maps/fetch-published.sh
+```
+
+```bash
+bash tools/maps/fetch-extract.sh sg
+```
+
+```bash
+node --max-old-space-size=3500 tools/maps/build-pack.mjs --reference tools/maps/reference sg
+```
+
+```bash
+bash tools/maps/publish-maps.sh
+```
+
+A restart runs the same outline and limit checks. If the places a limit check names really changed in OpenStreetMap, run again with the workflow input `accept` (locally `--accept "sg"`): it skips only the comparison with the last good map (a published zip that cannot be read then counts as none), for those regions, never the outline checks and never on the monthly run. Downloads are tried three times before a region fails.
+
+On GitHub a failed run, or one that passed only on a fallback outline, also opens one issue labelled `map-build`, assigned to the repository owner, with the same text (`issue.mjs`, the workflow's second job). It lists every region that was meant to be published and was not. Later runs comment on it; it closes when each of them has been published. Workflow runs go one at a time. A cancelled or timed-out run opens it too when a wanted region was not published, or when a zip and its manifest entry on the release no longer match. A refused `regions` or `accept` value is named in it.
+
+## The map bundled in the app
+
+```bash
+bash tools/maps/fetch-extract.sh sg my-peninsular
+node --max-old-space-size=3500 tools/maps/build-pack.mjs --bundle   # writes app/res/raw
+```
+
+It writes `limits.bin`, `sg_cameras.bin` and `bundled_maps.json` (Singapore by outline, every other road of the Peninsular box as Malaysian, each way once), after the same limit check against the `limits.bin` it replaces. `mapbg.bin` is not rebuilt: these extracts lack the Indonesian and far Thai coast and places that the current file has.
+
+Before shipping new data, check that saved speed-limit edits survive it (exit 1 when more than 2% are lost in a country):
+
+```bash
+git show main:app/res/raw/limits.bin > /tmp/old-limits.bin
+bash tools/maps/edit-survival.sh /tmp/old-limits.bin app/res/raw/limits.bin    # a pack: add sg or my
+```
+
 ## Publishing to `tcmean/zker-hub-link-maps`
 
-Use the owner publish script (validates `manifest.json`, exact byte sizes, SHA-256 digests, 4-file zip contents, and URLs, then uploads `<id>.zip` files first and `manifest.json` last):
+Use the owner publish script (validates `manifest.json`, exact byte sizes, SHA-256 digests, 4-file zip contents, and URLs, then uploads `<id>.zip` files first and `manifest.json` last; after the upload the release's manifest is checked against its zips (checksums from the GitHub API), as the workflow does: a region that disagrees is reported and does not stop the others):
 
 ```bash
 # Rehearse all checks without touching GitHub

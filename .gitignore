@@ -1,4 +1,5 @@
 tools/maps/dist/
+tools/maps/reference/
 tools/maps/.cache/
 tools/osm-limits/.cache/
 tools/speed-cameras/.cache/

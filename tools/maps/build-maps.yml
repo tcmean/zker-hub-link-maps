@@ -9,16 +9,31 @@ on:
         description: 'Space-separated region IDs (blank = all 7)'
         required: false
         default: ''
+      accept:
+        description: 'Region IDs whose changes you have looked at: skips the comparison with the last good map for them'
+        required: false
+        default: ''
   schedule:
     # Monthly refresh on the 1st at 03:00 UTC
     - cron: '0 3 1 * *'
 
 permissions:
-  contents: write
+  contents: read
+
+# One run at a time (DECISIONS R49): two would upload over each other and write two issues
+concurrency:
+  group: map-build
+  cancel-in-progress: false
 
 jobs:
   build-maps:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      MAPS_REPORT: ${{ github.workspace }}/tools/maps/.cache/report.jsonl
+    outputs:
+      report: ${{ steps.report.outputs.report }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -26,17 +41,83 @@ jobs:
           node-version: '22'
       - name: Install osmium-tool and zip
         run: sudo apt-get update && sudo apt-get install -y osmium-tool zip
+      # The typed input is only ever read from the environment, and only known ids pass into MAP_REGIONS
+      - name: Check the requested regions
+        env:
+          REGIONS: ${{ github.event.inputs.regions }}
+          ACCEPT: ${{ github.event.inputs.accept }}
+        run: node tools/maps/failures.mjs regions
+      # The published packs are the "last good" ones a new build is compared with, and stay for a region that fails
+      - name: Download the published packs
+        id: published
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: bash tools/maps/fetch-published.sh $MAP_REGIONS
       - name: Extract regions from Geofabrik PBFs
-        run: bash tools/maps/fetch-extract.sh ${{ github.event.inputs.regions }}
+        run: bash tools/maps/fetch-extract.sh $MAP_REGIONS
+      # Runs after a failed extract too: the failed regions are held back and the others are built
       - name: Build region packs and manifest.json
-        run: node --max-old-space-size=12000 tools/maps/build-pack.mjs ${{ github.event.inputs.regions }}
+        if: ${{ !cancelled() && steps.published.outcome == 'success' }}
+        run: node --max-old-space-size=12000 tools/maps/build-pack.mjs --reference tools/maps/reference --accept "$MAP_ACCEPT" $MAP_REGIONS
+      - name: Say how to restart after a crash
+        if: ${{ failure() && steps.published.outcome == 'success' && hashFiles('tools/maps/dist/held.json') == '' }}
+        run: node tools/maps/failures.mjs crashed $MAP_REGIONS
+      # held.json is written only when the build reached its end; a held-back region has no zip here. The job stays failed.
       - name: Publish to maps-v1 release
+        if: ${{ !cancelled() && hashFiles('tools/maps/dist/held.json') != '' }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          shopt -s nullglob
+          zips=(tools/maps/dist/*.zip)
+          [ "${#zips[@]}" -gt 0 ] || { echo "No region was built: the release is left as it is."; exit 0; }
           if ! gh release view maps-v1 >/dev/null 2>&1; then
             gh release create maps-v1 --title "Offline Map Packs (v1)" --notes "Automated OSM + open data regional packs for Zker Hub Link."
+            new=1
+          fi
+          # The zips that stay should be the ones manifest.json describes (R43); one that is not does not stop the others (R49)
+          uploading=()
+          for z in "${zips[@]}"; do n="${z##*/}"; uploading+=("${n%.zip}"); done
+          if [ -z "${new:-}" ]; then
+            node tools/maps/failures.mjs release-check "$GITHUB_REPOSITORY" maps-v1 tools/maps/dist/manifest.json "${uploading[@]}"
           fi
           # Upload zips first, then manifest.json last so clients never see a half-updated manifest
-          gh release upload maps-v1 tools/maps/dist/*.zip --clobber
-          gh release upload maps-v1 tools/maps/dist/manifest.json --clobber
+          rc=0
+          gh release upload maps-v1 "${zips[@]}" --clobber || rc=1
+          [ "$rc" -ne 0 ] || gh release upload maps-v1 tools/maps/dist/manifest.json --clobber || rc=1
+          node tools/maps/failures.mjs release-verify "$GITHUB_REPOSITORY" maps-v1 tools/maps/dist/manifest.json "${uploading[@]}" || rc=1
+          exit "$rc"
+      - name: List what was not published
+        if: ${{ (failure() || cancelled()) && hashFiles('tools/maps/failures.mjs') != '' }}
+        run: node tools/maps/failures.mjs unpublished $MAP_REGIONS
+      # What failed or warned, for the issue job; needs no checkout, so it also runs after an early failure
+      - name: Hand the report to the issue job
+        id: report
+        if: ${{ always() }}
+        run: |
+          f=tools/maps/.cache/report.jsonl
+          [ -f "$f" ] || exit 0
+          end="END_$(od -An -N12 -tx1 /dev/urandom | tr -d ' \n')"
+          { echo "report<<$end"; cat "$f"; echo "$end"; } >> "$GITHUB_OUTPUT"
+
+  # A failed or warning run opens or updates one issue (DECISIONS R45). Its own job: nothing here touches what was published
+  report-issue:
+    needs: build-maps
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Write the issue
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RESULT: ${{ needs.build-maps.result }}
+          REPORT: ${{ needs.build-maps.outputs.report }}
+          REGIONS: ${{ github.event.inputs.regions }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: node tools/maps/issue.mjs

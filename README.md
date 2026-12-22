@@ -56,6 +56,6 @@ Speed limits and camera locations come from community-maintained OpenStreetMap d
 
 ## Licence & credits
 
-- **Build scripts (`tools/`):** GNU General Public License version 3 only (`GPL-3.0-only`); see [LICENSE](LICENSE).
-- **Map databases (`*.zip` releases):** Derived Databases under the **Open Database Licence (ODbL) 1.0** (`© OpenStreetMap contributors`) and, for the Singapore pack, the **Singapore Open Data Licence 1.0** (`data.gov.sg`).
+- **Build scripts (`tools/`):** GNU General Public License version 3 only (`GPL-3.0-only`); see [LICENSE](https://github.com/tcmean/zker-hub-link-maps/blob/main/LICENSE).
+- **Map databases (`*.zip` releases):** Derived Databases under the **Open Database Licence (ODbL) 1.0** (`© OpenStreetMap contributors`) and, for the Singapore and Peninsular Malaysia packs (which holds Singapore roads and cameras), the **Singapore Open Data Licence 1.0** (`data.gov.sg`).
 - See [NOTICE](NOTICE) for full attributions, dataset notices, and contributor credits, and [SECURITY.md](SECURITY.md) for vulnerability reporting.

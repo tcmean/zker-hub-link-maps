@@ -18,29 +18,53 @@ md5of() {
   else md5 -q "$1"; fi
 }
 
+# Three tries with growing waits (10 s and 30 s)
+read -ra waits <<< "${MAPS_RETRY_WAITS-10 30}"
+retry() {
+  local n=0
+  until "$@"; do
+    [ "$n" -lt "${#waits[@]}" ] || return 1
+    echo "  retrying in ${waits[$n]}s..." >&2
+    sleep "${waits[$n]}"
+    n=$((n + 1))
+  done
+}
+
+# Notes why the region being extracted failed (failures.mjs holds the advice for each type) and stops it
+fail_as() {
+  node "$here/failures.mjs" record "$dl/failed-$id.json" "$1" "$2"
+  echo "$2" >&2
+  exit 1
+}
+
+# Resumes a partial file and gives up on a stall of 30 s; a file the server will not resume is started again
+download() {
+  local rc=0
+  curl -fL -C - --connect-timeout 20 --speed-time 30 --speed-limit 10240 -o "$1" "$2" || rc=$?
+  case "$rc" in 22|33|36) rm -f "$1" ;; esac
+  return "$rc"
+}
+
 ensure_extract() {
   local url="$1"
   local file="$dl/$2"
-  curl -fsSL -o "$file.md5" "$url.md5"
+  retry curl -fsSL --connect-timeout 20 --max-time 30 -o "$file.md5" "$url.md5" || fail_as download "could not download $2.md5"
   local want
   want="$(cut -d' ' -f1 "$file.md5")"
   if [ ! -f "$file" ] || [ "$(md5of "$file")" != "$want" ]; then
     echo "Downloading $2 (resumable, verified by MD5)..." >&2
-    # Resume partial downloads (-C -) and auto-reconnect if Geofabrik stalls for 30s
-    if ! curl -fL -C - --speed-time 30 --speed-limit 10240 --retry 5 --retry-delay 3 -o "$file" "$url"; then
-      echo "Resumed download failed; restarting $2 from scratch..." >&2
-      rm -f "$file"
-      curl -fL --speed-time 30 --speed-limit 10240 --retry 5 --retry-delay 3 -o "$file" "$url"
-    fi
+    retry download "$file" "$url" || fail_as download "could not download $2"
   fi
   if [ "$(md5of "$file")" != "$want" ]; then
     echo "MD5 mismatch on $file; re-downloading cleanly..." >&2
     rm -f "$file"
-    curl -fL --speed-time 30 --speed-limit 10240 --retry 5 --retry-delay 3 -o "$file" "$url"
+    retry download "$file" "$url" || fail_as download "could not download $2"
   fi
-  [ "$(md5of "$file")" = "$want" ] || { echo "MD5 mismatch on $file" >&2; exit 1; }
+  [ "$(md5of "$file")" = "$want" ] || fail_as checksum "$2 does not match its MD5"
   echo "$file"
 }
+
+node "$here/failures.mjs" check-ids "$@"
 
 # Read requested regions (or all) from regions.json via node
 mapfile -t LINES < <(node -e '
@@ -54,16 +78,18 @@ for (const r of regs) {
   // osmium -b takes west,south,east,north; regions.json stores [south,west,north,east]
   const bufBbox = `${r.bounds[1]},${r.bounds[0]},${r.bounds[3]},${r.bounds[2]}`;
   const bgBbox = `${r.bgBox[1]},${r.bgBox[0]},${r.bgBox[3]},${r.bgBox[2]}`;
-  console.log([r.id, ex.url, ex.file, r.isoTag, r.iso.join(","), bufBbox, bgBbox].join("|"));
+  console.log([r.id, ex.url, ex.file, r.isoTag, r.iso.join(","), bufBbox, bgBbox, r.sgOutline ? 1 : 0].join("|"));
 }
 ' "$here/regions.json" "$@")
 
-for line in "${LINES[@]}"; do
-  IFS='|' read -r id url pbfFile isoTag isoList bufBbox bgBbox <<< "$line"
+extract_region() {
+  IFS='|' read -r id url pbfFile isoTag isoList bufBbox bgBbox sgOutline <<< "$1"
   echo "=== Extracting $id ==="
-  pbf="$(ensure_extract "$url" "$pbfFile")"
   out="$dl/osm-$id"
   mkdir -p "$out"
+  # An older extract must not be built as if it were this run's
+  rm -f "$out/sel.opl" "$out/sg-outline.opl" "$dl/failed-$id.json"
+  pbf="$(ensure_extract "$url" "$pbfFile")"
   osmium fileinfo -g header.option.osmosis_replication_timestamp "$pbf" > "$out/osm-date.txt"
   echo "  OSM date: $(cat "$out/osm-date.txt")"
 
@@ -81,7 +107,14 @@ for line in "${LINES[@]}"; do
     w/highway=motorway,trunk,primary,secondary,tertiary,unclassified,residential,motorway_link,trunk_link,primary_link,secondary_link,tertiary_link \
     nw/highway=speed_camera n/place=city,town nw/aeroway=aerodrome \
     -o "$out/sel.osm.pbf" --overwrite
-  osmium add-locations-to-ways "$out/sel.osm.pbf" -o "$out/sel.opl" --overwrite
+  osmium add-locations-to-ways "$out/sel.osm.pbf" -o "$out/sel.opl.part" -f opl --overwrite
+
+  # Singapore's whole border, maritime pieces included, for the test of which roads are in Singapore
+  if [ "$sgOutline" = 1 ]; then
+    osmium tags-filter "$pbf" r/ISO3166-1=SG -o "$out/sg-outline.osm.pbf" --overwrite
+    osmium add-locations-to-ways "$out/sg-outline.osm.pbf" -o "$out/sg-outline.opl" --overwrite
+    rm -f "$out/sg-outline.osm.pbf"
+  fi
 
   # Coastline & borders for mapbg.bin
   osmium extract -b "$bgBbox" "$pbf" -o "$out/bgbox.osm.pbf" --overwrite
@@ -90,6 +123,26 @@ for line in "${LINES[@]}"; do
   osmium add-locations-to-ways "$out/boundary.osm.pbf" -o "$out/boundary.opl" --overwrite
 
   rm -f "$out/region.osm.pbf" "$out/bgbox.osm.pbf" "$out/sel.osm.pbf" "$out/coast.osm.pbf" "$out/boundary.osm.pbf"
+  mv "$out/sel.opl.part" "$out/sel.opl"
   ls -lh "$out"/*.opl
+}
+
+# A region that fails is left without sel.opl, so build-pack.mjs holds it back; the others are still extracted
+failed=()
+for line in "${LINES[@]}"; do
+  id="${line%%|*}"
+  rm -f "$dl/failed-$id.json"
+  set +e
+  { (set -e; extract_region "$line") 2>&1 1>&3 | tee "$dl/extract.log" >&2; rc=${PIPESTATUS[0]}; } 3>&1
+  set -e
+  [ "$rc" -eq 0 ] && continue
+  failed+=("$id")
+  [ -f "$dl/failed-$id.json" ] || node "$here/failures.mjs" record "$dl/failed-$id.json" other "$(tail -n 1 "$dl/extract.log")"
 done
+rm -f "$dl/extract.log"
+if [ "${#failed[@]}" -gt 0 ]; then
+  echo "FAILED to extract: ${failed[*]}" >&2
+  node "$here/failures.mjs" extract-report "$dl" "${failed[@]}"
+  exit 1
+fi
 echo "Done extracting. Next: node --max-old-space-size=8192 tools/maps/build-pack.mjs $*"
