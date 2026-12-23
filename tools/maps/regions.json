@@ -9,6 +9,10 @@
     "au": {
       "url": "https://download.geofabrik.de/australia-oceania/australia-latest.osm.pbf",
       "file": "australia-latest.osm.pbf"
+    },
+    "nz": {
+      "url": "https://download.geofabrik.de/australia-oceania/new-zealand-latest.osm.pbf",
+      "file": "new-zealand-latest.osm.pbf"
     }
   },
   "regions": [
@@ -229,6 +233,138 @@
         { "name": "Bunbury", "lat": -33.3271, "lon": 115.6414 },
         { "name": "Albany", "lat": -35.0269, "lon": 117.8837 },
         { "name": "Perth Airport", "lat": -31.9403, "lon": 115.9672 }
+      ]
+    },
+    {
+      "id": "au-sa",
+      "name": "South Australia",
+      "country": "Australia",
+      "countryCode": "AU",
+      "neighbours": [],
+      "extract": "au",
+      "iso": ["AU-SA"],
+      "isoTag": "ISO3166-2",
+      "defaultLimit50": false,
+      "schoolZones": null,
+      "cameraSources": ["osm"],
+      "bufferKm": 8,
+      "coreBounds": [-38.12, 129.00, -25.99, 141.01],
+      "bounds": [-38.22, 128.90, -25.89, 141.11],
+      "bgBox": [-38.30, 128.80, -25.80, 141.20],
+      "fineBox": [-35.35, 138.40, -34.60, 138.80],
+      "credits": "OpenStreetMap contributors (ODbL 1.0)",
+      "mustHave": [
+        { "name": "South Eastern Freeway", "at": [-35.00277, 138.75439] },
+        { "name": "Port Wakefield Highway", "at": [-34.42620, 138.33493] },
+        { "name": "Stuart Highway near Coober Pedy", "at": [-29.01021, 134.71430] },
+        { "name": "Sturt Highway", "at": [-34.23899, 140.58653] }
+      ],
+      "landmarks": [
+        { "name": "Adelaide", "lat": -34.9282, "lon": 138.5999 },
+        { "name": "Mount Gambier", "lat": -37.8301, "lon": 140.7843 },
+        { "name": "Port Augusta", "lat": -32.4909, "lon": 137.7640 },
+        { "name": "Whyalla", "lat": -33.0382, "lon": 137.5844 },
+        { "name": "Port Lincoln", "lat": -34.7212, "lon": 135.8592 },
+        { "name": "Coober Pedy", "lat": -29.0134, "lon": 134.7536 }
+      ]
+    },
+    {
+      "id": "au-tas",
+      "name": "Tasmania",
+      "country": "Australia",
+      "countryCode": "AU",
+      "neighbours": [],
+      "extract": "au",
+      "iso": ["AU-TAS"],
+      "isoTag": "ISO3166-2",
+      "defaultLimit50": false,
+      "schoolZones": null,
+      "cameraSources": ["osm"],
+      "bufferKm": 8,
+      "coreBounds": [-43.92, 143.74, -39.19, 148.57],
+      "bounds": [-44.02, 143.64, -39.09, 148.67],
+      "bgBox": [-44.10, 143.55, -39.00, 148.75],
+      "fineBox": [-43.10, 147.10, -42.65, 147.65],
+      "credits": "OpenStreetMap contributors (ODbL 1.0)",
+      "mustHave": [
+        { "name": "Brooker Highway", "at": [-42.83259, 147.29653] },
+        { "name": "Midland Highway", "at": [-41.50280, 147.17416] },
+        { "name": "Bass Highway", "at": [-41.16131, 146.30526] }
+      ],
+      "landmarks": [
+        { "name": "Hobart", "lat": -42.8825, "lon": 147.3281 },
+        { "name": "Launceston", "lat": -41.4341, "lon": 147.1373 },
+        { "name": "Devonport", "lat": -41.1798, "lon": 146.3613 },
+        { "name": "Burnie", "lat": -41.0524, "lon": 145.9064 },
+        { "name": "Queenstown", "lat": -42.0801, "lon": 145.5554 }
+      ]
+    },
+    {
+      "id": "au-nt",
+      "name": "Northern Territory",
+      "country": "Australia",
+      "countryCode": "AU",
+      "neighbours": [],
+      "extract": "au",
+      "iso": ["AU-NT"],
+      "isoTag": "ISO3166-2",
+      "defaultLimit50": false,
+      "schoolZones": null,
+      "cameraSources": ["osm"],
+      "bufferKm": 8,
+      "coreBounds": [-26.00, 129.00, -10.85, 138.03],
+      "bounds": [-26.10, 128.90, -10.75, 138.13],
+      "bgBox": [-26.15, 128.80, -10.70, 138.20],
+      "fineBox": [-12.75, 130.75, -12.30, 131.20],
+      "credits": "OpenStreetMap contributors (ODbL 1.0)",
+      "mustHave": [
+        { "name": "Stuart Highway south of Darwin", "at": [-12.51295, 131.02341] },
+        { "name": "Victoria Highway at Katherine", "at": [-14.46791, 132.25987] },
+        { "name": "Stuart Highway at Tennant Creek", "at": [-19.63663, 134.19210] },
+        { "name": "Stuart Highway at Alice Springs", "at": [-23.68706, 133.87436] }
+      ],
+      "landmarks": [
+        { "name": "Darwin", "lat": -12.4604, "lon": 130.8410 },
+        { "name": "Darwin Airport", "lat": -12.4081, "lon": 130.8775 },
+        { "name": "Katherine", "lat": -14.4646, "lon": 132.2636 },
+        { "name": "Tennant Creek", "lat": -19.6482, "lon": 134.1900 },
+        { "name": "Alice Springs", "lat": -23.6984, "lon": 133.8813 },
+        { "name": "Nhulunbuy", "lat": -12.1804, "lon": 136.7760 }
+      ]
+    },
+    {
+      "id": "nz",
+      "name": "New Zealand",
+      "country": "New Zealand",
+      "countryCode": "NZ",
+      "neighbours": [],
+      "extract": "nz",
+      "iso": ["NZ"],
+      "isoTag": "ISO3166-1",
+      "borderLines": false,
+      "defaultLimit50": false,
+      "schoolZones": null,
+      "cameraSources": ["osm"],
+      "bufferKm": 8,
+      "coreBounds": [-47.50, 166.20, -33.92, 179.37],
+      "bounds": [-47.60, 166.10, -33.82, 179.47],
+      "bgBox": [-47.70, 166.00, -33.75, 179.60],
+      "fineBox": [-37.15, 174.55, -36.65, 175.00],
+      "credits": "OpenStreetMap contributors (ODbL 1.0)",
+      "mustHave": [
+        { "name": "Auckland Southern Motorway", "at": [-36.90387, 174.81182] },
+        { "name": "Waikato Expressway", "at": [-37.38669, 175.10479] },
+        { "name": "Transmission Gully Motorway", "at": [-41.15390, 174.86145] },
+        { "name": "State Highway 1 south of Timaru", "at": [-44.44281, 171.23540] },
+        { "name": "Dunedin Southern Motorway", "at": [-45.90224, 170.39418] }
+      ],
+      "landmarks": [
+        { "name": "Auckland", "lat": -36.8521, "lon": 174.7632 },
+        { "name": "Hamilton", "lat": -37.7879, "lon": 175.2818 },
+        { "name": "Wellington", "lat": -41.2888, "lon": 174.7772 },
+        { "name": "Christchurch", "lat": -43.5310, "lon": 172.6364 },
+        { "name": "Dunedin", "lat": -45.8741, "lon": 170.5036 },
+        { "name": "Queenstown", "lat": -45.0322, "lon": 168.6610 }
       ]
     }
   ]

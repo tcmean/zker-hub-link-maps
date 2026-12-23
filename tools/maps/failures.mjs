@@ -53,6 +53,7 @@ const TYPES = {
   checksum: ['checksum', 'The download was damaged; the restart fetches it again.'],
   outline: ['Singapore outline', `All three outlines failed: check the border on OpenStreetMap relation ${SG_RELATION} (https://www.openstreetmap.org/relation/${SG_RELATION}), then restart.`],
   check: ['limit check', 'Do not publish it by hand. Restart after a day, in case OpenStreetMap was being edited; if it repeats, the builder or the data needs a look.'],
+  first: ['first pack check', 'Do not publish it by hand. Look at these places on OpenStreetMap: if a limit was lost by an edit, restart after a day; if the place is wrong, correct mustHave in regions.json and sync.'],
   reference: ['published pack', 'Look at that zip on the release. If it is damaged, run again with accept for this region: the new pack is then compared with nothing.'],
   release: ['release check', 'Restart these regions: that uploads their zips and manifest.json together.'],
   cameras: ['camera rules', 'Nothing was uploaded. Do not publish it by hand: the builder or the list in camera-rules.json needs a look.'],
@@ -87,7 +88,7 @@ export function failureText(failed) {
     const meanwhile = f.meanwhile ?? (f.publishedKept === false ? 'There is no published version of it yet.' : 'Users keep the current version.');
     const lines = [`${f.id}: ${step}: ${oneLine(f.message)}. ${meanwhile}`, `What to do first: ${advice}`];
     if (f.lists?.length) lines.push(...f.lists.map((t) => `Also: ${t}`));
-    if (f.type === 'check') lines.push(acceptHint(f.id));
+    if (takesAccept(f.type)) lines.push(acceptHint(f.id));
     if (f.examples?.length) lines.push(`Examples (lat, lon): ${f.examples.map(([a, o]) => `${a}, ${o}`).join('; ')}`);
     return lines.join('\n');
   });
@@ -108,6 +109,7 @@ function note(entry) {
 const words = (text) => (text || '').split(/\s+/).filter(Boolean);
 /** The regions whose comparison a person has accepted (R50); never on the monthly run. */
 export const acceptedIds = (text) => (process.env.GITHUB_EVENT_NAME === 'schedule' ? [] : checkIds(words(text)));
+export const takesAccept = (type) => type === 'check' || type === 'first';
 export const acceptHint = (id) => `If the named places really changed, run again with accept: ${id}.`;
 
 /** To the terminal, the run's summary page on GitHub, and one annotation per region. */
@@ -310,6 +312,16 @@ function reportUnpublished(meant) {
   if (missing.length) emit(`Not published in this run: ${missing.join(' ')}\n`, []);
 }
 
+/** { publishedKept: false } for a region the downloaded manifest does not hold; nothing without a downloaded one. */
+function neverPublished(id) {
+  try {
+    const { packs } = readJson(path.join(here, 'reference', 'manifest.json'));
+    return packs.some((p) => p.id === id) ? {} : { publishedKept: false };
+  } catch {
+    return {};
+  }
+}
+
 /** checkIds for a workflow input: a refused value is noted, so the issue names it (R51). */
 function typedIds(input, read) {
   try {
@@ -343,7 +355,7 @@ function main([command, ...args]) {
   } else if (command === 'extract-report') {
     const [cacheDir, ...ids] = args;
     // the build step that follows on GitHub writes the summary page, so only the terminal here
-    console.error('\n' + failureText(ids.map((id) => ({ id, ...JSON.parse(fs.readFileSync(failureFile(cacheDir, id), 'utf8')) }))));
+    console.error('\n' + failureText(ids.map((id) => ({ id, ...JSON.parse(fs.readFileSync(failureFile(cacheDir, id), 'utf8')), ...neverPublished(id) }))));
   } else if (command === 'release-check') {
     const [repo, tag, manifest, ...uploading] = args;
     if (!checkRelease(repo, tag, manifest, uploading)) process.exitCode = 1;

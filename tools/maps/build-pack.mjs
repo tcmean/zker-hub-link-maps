@@ -20,7 +20,7 @@ import {
   encode as encodeCams, dateNumber, SPEED_DATASET, MOBILE_DATASET,
 } from '../speed-cameras/cameras.mjs';
 import { readOpl, sgOutline } from './outline.mjs';
-import { countByCountry, limitFaults } from './compare.mjs';
+import { countByCountry, limitFaults, noLimitAt } from './compare.mjs';
 import { RegionError, retry, reportFailed, reportFallback, reportList, reportSmallLoss, reportOpenBorder, reportAccepted, acceptedIds, failureFile, checkIds } from './failures.mjs';
 import { loadRules, regionRule, publishable, cameraArea, insideAny } from './camera-rules.mjs';
 import { ASSET, choose, heldTexts, lastGood, warningText, writeAsset } from './sources.mjs';
@@ -248,6 +248,16 @@ function checkLimits(refBuf, limitsBuf, what, regs) {
   }
 }
 
+/** For a region without a published pack: every must-have place needs a limit in the new one (more-regions N13). */
+function checkFirstLimits(limitsBuf, reg) {
+  const missing = noLimitAt(limitsBuf, reg.mustHave || []);
+  console.log(`  Limit check of a first pack: ${missing.length} must-have place(s) without a limit`);
+  if (missing.length) {
+    const names = missing.map((m) => m.name).join(', ');
+    throw new RegionError('first', `no limit at ${names}; there is no published pack to compare with`, { examples: missing.map((m) => m.at) });
+  }
+}
+
 /** The published pack's limits.bin. One that cannot be read holds the region back, or counts as none if accepted (R51). */
 function publishedLimits(zip, id, accepted) {
   try {
@@ -260,7 +270,7 @@ function publishedLimits(zip, id, accepted) {
   }
 }
 
-async function buildRegion(reg, distDir, refDir, { accepted, fallbacks, last, used, rules }) {
+async function buildRegion(reg, distDir, refDir, { accepted, unpublished, fallbacks, last, used, rules }) {
   const sources = { last, used, accepted: accepted.includes(reg.id) };
   // The lists come before anything that can hold the region back, so that a shrunken one is named then too (R57a)
   const zones = reg.schoolZones === 'sg-lta' ? (await sgSource('school-zones', sources)).records : [];
@@ -286,9 +296,10 @@ async function buildRegion(reg, distDir, refDir, { accepted, fallbacks, last, us
 
   // Border lines for the drawn background only: maritime pieces are left out so no border is drawn across the sea. The test of
   // which roads are in Singapore uses the whole border (outline.mjs).
+  // A country without a land border has none: the areas nested in its relation would be drawn as borders
   const borderLines = [];
   for await (const e of readOpl(path.join(osmDir, 'boundary.opl'))) {
-    if (e.type === 'way' && e.tags.natural !== 'coastline' && e.tags.maritime !== 'yes') {
+    if (reg.borderLines !== false && e.type === 'way' && e.tags.natural !== 'coastline' && e.tags.maritime !== 'yes') {
       const pts = (e.geometry || []).filter(Boolean).map((g) => [g.lat, g.lon]);
       if (pts.length > 1) borderLines.push(pts);
     }
@@ -332,6 +343,8 @@ async function buildRegion(reg, distDir, refDir, { accepted, fallbacks, last, us
     reportAccepted(reg.id);
   } else if (refBuf) {
     checkLimits(refBuf, limitsBuf, 'the last published pack', [reg]);
+  } else if (unpublished) {
+    checkFirstLimits(limitsBuf, reg);
   } else {
     console.log(`  Limit check SKIPPED: no reference pack for ${reg.id}`);
   }
@@ -649,7 +662,8 @@ async function main() {
   for (const reg of regs) {
     const used = new Map();
     try {
-      const entry = await buildRegion(reg, distDir, refDir, { accepted, fallbacks, last, used, rules });
+      const unpublished = !!refDir && !published.has(reg.id);
+      const entry = await buildRegion(reg, distDir, refDir, { accepted, unpublished, fallbacks, last, used, rules });
       existing.set(entry.id, entry);
       built.add(entry.id);
       // only now: a region held back after its outline has one state, not published (R49)

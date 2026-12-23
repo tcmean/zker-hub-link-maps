@@ -19,6 +19,10 @@ The app fetches `manifest.json` from the [`maps-v1` release](https://github.com/
 | `au-nsw` | New South Wales & ACT | AU | NSW + ACT + 5 km border overlap buffer |
 | `au-qld` | Queensland | AU | State + 5 km border overlap buffer |
 | `au-wa` | Western Australia | AU | Full state (uses sparse spatial indexing in the app) |
+| `au-sa` | South Australia | AU | State + about 0.1 degree border overlap |
+| `au-tas` | Tasmania | AU | State and its near islands; without Macquarie Island |
+| `au-nt` | Northern Territory | AU | Territory + about 0.1 degree border overlap |
+| `nz` | New Zealand | NZ | Both main islands in one pack; without the Chatham Islands and other land beyond 180 degrees |
 
 Each `<id>.zip` contains exactly four flat files:
 - `pack.json` — region metadata, bounds, data date (`YYYYMMDD`), credits, and landmarks

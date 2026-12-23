@@ -75,6 +75,12 @@ function limitAt(buf, named) {
   return found;
 }
 
+/** The named places with no road with a limit: what a first pack is checked by, having nothing to be compared with. */
+export function noLimitAt(buf, named) {
+  const found = limitAt(buf, named);
+  return named.filter((m, i) => !found[i]);
+}
+
 /**
  * Samples points that had a limit on refBuf (evenly through the file, inside `within` = [south, west, north, east] if given)
  * and compares them with newBuf: lost, when no road along the same line within 15 m, or only roads without a limit among the

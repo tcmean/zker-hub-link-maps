@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { acceptHint, adviceOf, onlineRelease, regionIds, restartText, SG_RELATION } from './failures.mjs';
+import { acceptHint, adviceOf, onlineRelease, regionIds, restartText, SG_RELATION, takesAccept } from './failures.mjs';
 
 const LABEL = 'map-build';
 const MARKER = /^<!-- map-build (\{[^\n]*?\}) -->\n/;
@@ -125,11 +125,11 @@ function describe(state, run) {
     }
     const meanwhile = new Map();
     for (const f of failedNow) {
-      const text = clean(f.meanwhile ?? (f.publishedKept === false ? 'There is no published version yet.' : 'Users keep the current version.'));
+      const text = clean(f.meanwhile ?? (f.publishedKept === false ? 'There is no published version yet.' : f.message ? 'Users keep the current version.' : 'Users keep the current version, where one is published.'));
       meanwhile.set(text, [...(meanwhile.get(text) || []), name(f)]);
     }
     const advice = [...new Set(failedNow.map((f) => (f.message ? adviceOf(f.type)[1] : 'Read the log of the run, then restart.')))];
-    advice.push(...failedNow.filter((f) => f.type === 'check').map((f) => acceptHint(f.id)));
+    advice.push(...failedNow.filter((f) => takesAccept(f.type)).map((f) => acceptHint(f.id)));
     for (const f of failedNow) for (const t of f.lists || []) lines.push(`${f.id}: also: ${clean(t)}`);
     parts.push('**Meanwhile:**', [...meanwhile].map(([text, ids]) => `- ${ids.join(', ')}: ${text}`).join('\n'),
       '**Reason:**', fenced(lines), `**What to do first:** ${advice.join(' ')}`);
@@ -154,7 +154,7 @@ function describe(state, run) {
   listPart('open', 'The border of an allowed neighbour cannot be used; users have the new map without its cameras.',
     'check the border of that country on OpenStreetMap when convenient; it is tried again on every run.');
   if (!run.failed.size && state.failed.length) {
-    parts.push(`**Still failing: ${state.failed.map((id) => (id === ALL ? 'the run (it closes when a run over all seven regions passes)' : id)).join(', ')}.** Users keep the current version of these.`);
+    parts.push(`**Still failing: ${state.failed.map((id) => (id === ALL ? 'the run (it closes when a run over all regions passes)' : id)).join(', ')}.** Users keep the current version of these.`);
   }
   const left = state.failed.length ? state.failed : inOrder([...new Set([...state.warned, ...(state.lists || []), ...(state.taken || []), ...(state.open || [])])]);
   if (left.length) parts.push(restartText(left.filter((id) => id !== ALL)));
@@ -197,7 +197,7 @@ function write(run) {
   const issue = open.find((i) => MARKER.test(i.body.replace(/\r\n/g, '\n')));
   const body = issue ? issue.body.replace(/\r\n/g, '\n') : '';
   const before = issue ? JSON.parse(MARKER.exec(body)[1]) : { failed: [], warned: [] };
-  // the run that could not say why (R55) is put right only by one over all seven regions (R57f); a refused input by any good run
+  // the run that could not say why (R55) is put right only by one over all regions (R57f); a refused input by any good run
   // A fresh region counts as published for what failed (R60); a warning about it is still true, so that stays
   const good = (id) => run.passed.includes(id) || run.fresh.includes(id);
   const allPassed = RESULT === 'success' && (!before.full || valid.every(good));

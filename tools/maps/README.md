@@ -4,7 +4,12 @@ Builds regional downloadable offline map packs (`.zip` + `manifest.json`) for Zk
 
 ## Regions (`regions.json`)
 - **Singapore & Malaysia:** `sg`, `my-peninsular`, `my-east` (Sabah, Sarawak & Labuan)
-- **Australia:** `au-vic`, `au-nsw` (incl. ACT), `au-qld`, `au-wa`
+- **Australia:** `au-vic`, `au-nsw` (incl. ACT), `au-qld`, `au-wa`, `au-sa`, `au-tas`, `au-nt`
+- **New Zealand:** `nz` (one pack)
+
+Left out: Macquarie Island (Tasmania), and the Chatham Islands, the uninhabited subantarctic islands and all other land beyond 180 degrees (New Zealand). New Zealand has no land border, so its map draws no border lines (`borderLines`): the extract would add region and local board borders.
+
+The `au-qld` box reaches into the islands of Papua New Guinea. The Australian extract holds no road or camera of theirs there (checked against the extract of 20 December 2026), so the pack holds none and nothing is done about it.
 
 Each pack zip contains 4 flat files: `pack.json`, `limits.bin` (v4), `cameras.bin` (v2), and `mapbg.bin` (v1), clipped with a 3–8 km border overlap buffer for seamless border crossing.
 
@@ -42,7 +47,7 @@ Roads are Singapore roads (default 50, school zones) when they lie inside the Si
 node tools/maps/outline.mjs --refresh tools/maps/.cache/osm-sg/sg-outline.opl 2026-12-20T21:21:20Z
 ```
 
-With `--reference <folder of the published zips and manifest.json>`, a pack is held back when, of up to 200,000 sampled points that had a limit, more than 1% have none, more than 5% show another limit, or a 5 km square with at least 40 of them lost more than 10%; also when a road named in `mustHave` (`regions.json`) lost its limit. With `--reference` a region that is not built keeps its published entry: an older zip in the output folder is not offered. A region that fails that or any other step is held back alone: its published zip and manifest entry stay, the others are built, `held.json` names it and the exit status is 1. Without a reference for a region that check is SKIPPED.
+With `--reference <folder of the published zips and manifest.json>`, a pack is held back when, of up to 200,000 sampled points that had a limit, more than 1% have none, more than 5% show another limit, or a 5 km square with at least 40 of them lost more than 10%; also when a road named in `mustHave` (`regions.json`) lost its limit. A region without a published pack has nothing to be compared with: each of its `mustHave` places needs a limit in the new pack, else it is held back; `accept` skips this too. With `--reference` a region that is not built keeps its published entry: an older zip in the output folder is not offered. A region that fails that or any other step is held back alone: its published zip and manifest entry stay, the others are built, `held.json` names it and the exit status is 1. Without a reference for a region that check is SKIPPED.
 
 ## If a region fails
 
@@ -68,7 +73,7 @@ bash tools/maps/publish-maps.sh
 
 A restart runs the same outline and limit checks. If the places a limit check names really changed in OpenStreetMap, run again with the workflow input `accept` (locally `--accept "sg"`): it skips only the comparison with the last good map (a published zip that cannot be read then counts as none), for those regions, never the outline checks and never on the monthly run. A release or data.gov.sg download is tried three times; a map data file for up to 15 minutes of waiting, and a transfer that breaks is resumed up to 3 times.
 
-**Source lists that shrink** (`sources.mjs`): the two data.gov.sg camera lists, the LTA school zones and each region's OpenStreetMap cameras. A new list is not used when it cannot be downloaded or read, is empty, or has no record within 100 m of at least 3 and more than 10% of the last good ones (mobile camera sites, of which there are 3: at least 2 and more than 50%). The last good list is then used whole, with its own date, the region is still built, and the run warns (summary and issue). The last good lists are the release asset `last-good-sources.json.gz`, uploaded after the maps and `manifest.json`; `last-good/` in the repository serves a first run or an unreadable asset. `accept` for a region takes its new lists, never an empty or unreadable one and never on the monthly run. With no last good list the region is held back. A list asset that cannot be downloaded or read, is of another version or holds an incomplete list never stops a run: `last-good/` is used. A new list with a record outside its region is not used at all. A loss under the limit is one line in the run's summary; a shrunken list that `accept` takes, and one in a region held for another reason, are named. An issue about "the run" closes only after a run over all seven regions passes.
+**Source lists that shrink** (`sources.mjs`): the two data.gov.sg camera lists, the LTA school zones and each region's OpenStreetMap cameras. A new list is not used when it cannot be downloaded or read, is empty, or has no record within 100 m of at least 3 and more than 10% of the last good ones (mobile camera sites, of which there are 3: at least 2 and more than 50%). The last good list is then used whole, with its own date, the region is still built, and the run warns (summary and issue). The last good lists are the release asset `last-good-sources.json.gz`, uploaded after the maps and `manifest.json`; `last-good/` in the repository serves a first run or an unreadable asset. `accept` for a region takes its new lists, never an empty or unreadable one and never on the monthly run. With no last good list the region is held back. A list asset that cannot be downloaded or read, is of another version or holds an incomplete list never stops a run: `last-good/` is used. A new list with a record outside its region is not used at all. A loss under the limit is one line in the run's summary; a shrunken list that `accept` takes, and one in a region held for another reason, are named. An issue about "the run" closes only after a run over all regions passes.
 
 If the issue job itself cannot fetch its files or write, its last step (no checkout, no node) opens or comments on the same issue with the run's link.
 
@@ -145,9 +150,19 @@ This publishes: when every check passes, the new Singapore map replaces the one 
 - In the app: **Speed limit > Maps > Check for updates**. An update is offered only when the map data is from a later day than the installed map.
 - Red cross on `build-maps`: open the **Issues** tab. The `map-build` issue names the region, the reason and how to restart it. Users keep the map they have.
 
-### Step 5: run all seven maps (optional)
+### Step 5: run all maps (optional)
 
 Do Step 3 again with both boxes empty. Otherwise the first full run is the next scheduled one that finds the maps more than 5 days old.
+
+### First run of new regions
+
+For regions that were never published (now `au-sa`, `au-tas`, `au-nt`, `nz`):
+
+1. Send the builder to the maps repository: rehearse with `bash tools/maps/publish-maps.sh --sync-only --dry-run`, then run `bash tools/maps/publish-maps.sh --sync-only`.
+2. Start a run as in Step 3 with `au-sa au-tas au-nt nz` in the first box and the second box empty. A monthly run that comes first builds them too, as they count as old.
+3. Each pack that passes is added to `manifest.json`; the other packs on the release do not change. There is nothing to compare a first pack with, so look at its log: size of the zip, `mapbg.bin`, number of cameras.
+4. A region that fails is not in `manifest.json` and the issue names it. After `first pack check`, look at the named places on OpenStreetMap: restart if a limit was lost by an edit, correct `mustHave` if the place is wrong. Only when you want the pack as it is, give the id in both boxes.
+5. In the app, check for updates: the new maps are offered without an app update.
 
 ### When a build fails
 
@@ -206,6 +221,6 @@ A new region goes in `tools/maps/regions.json`; after a sync and a run, installe
 ### Good to know
 
 - `actions/checkout` must be 6.0.3 or newer (the workflow uses `@v7`): the maps repository stores its commits in Git's SHA-256 format, which older versions cannot fetch ("couldn't find remote ref").
-- A job may run for 6 hours at most, on a machine with 4 processors, 16 GB of memory and 14 GB of disk. The downloads and cut files of all seven regions take about 2.5 GB.
+- A job may run for 6 hours at most, on a machine with 4 processors, 16 GB of memory and 14 GB of disk. The three extracts are 984 MB (Australia), 408 MB (New Zealand) and 255 MB (Malaysia, Singapore and Brunei), about 1.65 GB; with the cut files of all regions a run needs about 3.5 GB (an estimate from those sizes).
 
 GitHub's own pages: [run a workflow by hand](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow), [notifications](https://docs.github.com/en/subscriptions-and-notifications/how-tos/managing-github-actions-notifications), [schedules](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows), [enable a workflow](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/disable-and-enable-workflows).

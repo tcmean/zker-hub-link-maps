@@ -1,12 +1,12 @@
 # Ready-to-use GitHub Actions workflow for tcmean/zker-hub-link-maps (or this repo).
-# Builds all 7 regional map packs on ubuntu-latest (with osmium-tool) and publishes them to maps-v1.
+# Builds all regional map packs on ubuntu-latest (with osmium-tool) and publishes them to maps-v1.
 name: Build & Publish Offline Map Packs
 
 on:
   workflow_dispatch:
     inputs:
       regions:
-        description: 'Space-separated region IDs (blank = all 7)'
+        description: 'Space-separated region IDs (blank = all)'
         required: false
         default: ''
       accept:
@@ -150,7 +150,7 @@ jobs:
           Run: $RUN_URL"
           open=$(gh issue list --repo "$GITHUB_REPOSITORY" --label map-build --state open --json number --jq '.[0].number // empty')
           if [ -n "$open" ]; then
-            # This is about all seven regions: without the mark, a pass of one region would close the issue (R60)
+            # This is about all regions: without the mark, a pass of one region would close the issue (R60)
             body=$(gh issue view "$open" --repo "$GITHUB_REPOSITORY" --json body --jq .body | tr -d '\r')
             case "$body" in
               *'"full":true} -->'*) ;;
