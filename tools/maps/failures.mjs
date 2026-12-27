@@ -57,6 +57,8 @@ const TYPES = {
   reference: ['published pack', 'Look at that zip on the release. If it is damaged, run again with accept for this region: the new pack is then compared with nothing.'],
   release: ['release check', 'Restart these regions: that uploads their zips and manifest.json together.'],
   cameras: ['camera rules', 'Nothing was uploaded. Do not publish it by hand: the builder or the list in camera-rules.json needs a look.'],
+  border: ['country border', 'Check the border of that country on OpenStreetMap. If its kept file in outlines/ is missing or damaged, restore it and sync. Then restart.'],
+  size: ['pack size', 'A restart does not help: split the region into smaller parts in regions.json, then sync.'],
   other: ['error', 'Read the reason and the log above, then restart.'],
 };
 
@@ -152,6 +154,13 @@ export function reportOpenBorder(id, code) {
   summary(`${id}: ${text}`);
   console.log(`  ${id}: ${text}`);
   if (process.env.GITHUB_ACTIONS) console.log(`::warning title=Map region ${id}::${escape(text)}`);
+}
+
+/** A country outline that did not pass, or whose kept file cannot be used (N18): the region was built. */
+export function reportBorder(id, text) {
+  note({ list: { id, text, border: true } });
+  summary(`${id}: ${text}`);
+  console.log(process.env.GITHUB_ACTIONS ? `::warning title=Map region ${id}::${escape(text)}` : `  WARNING ${id}: ${text}`);
 }
 
 /** A loss under the limit: a line on the summary, nothing for the issue (R57e). */

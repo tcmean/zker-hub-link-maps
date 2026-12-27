@@ -6,9 +6,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { joinChains } from '../osm-limits/build-background.mjs';
 import { decode } from '../speed-cameras/cameras.mjs';
-import { relationWays, joinGaps, containsPoint, sgOutline } from './outline.mjs';
+import { containsPoint, sgOutline, keptOutline } from './outline.mjs';
 import { reportFailed } from './failures.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -85,42 +84,45 @@ const onBorder = (rings, p) => rings.some((r) => r.some((a, i) => i && metresToS
 
 /**
  * inside(place) for a country's outline: Singapore's as the limits use it (its kept outline stands in), another's from the
- * relations in countries.opl. One on the border line is not inside. An outline that does not close or misses a landmark throws.
+ * relations in countries.opl or its kept outline (outline.mjs, N18). One on the border line is not inside. No usable outline
+ * throws. say(text, file) is told of a fallback, or (file true) of a kept file that cannot be used.
  */
-export async function countryOutline(code, osmDir, landmarks = []) {
+export async function countryOutline(code, osmDir, landmarks = [], say = () => {}) {
     let rings;
+    let kept;
     if (code === 'SG') {
         ({ rings } = await sgOutline(path.join(osmDir, 'sg-outline.opl'), { log: () => {} }));
     } else {
-        const file = path.join(osmDir, 'countries.opl');
-        const found = fs.existsSync(file) ? (await relationWays(file, 'ISO3166-1', [code])).get(code) || [] : [];
-        rings = found.length ? joinGaps(joinChains(found)) : [];
+        const found = await keptOutline(code, path.join(osmDir, 'countries.opl'), landmarks);
+        ({ rings, kept } = found);
+        if (found.unusable) say(`${found.unusable}: the border of ${code} was taken as this run has it, with nothing to compare it with`, true);
+        if (found.step > 1) say(`a fallback outline of ${code} was used (step ${found.step}): ${found.faults}`, false);
     }
-    const closed = (r) => r.length >= 4 && String(r[0]) === String(r[r.length - 1]);
-    if (!rings.length || !rings.every(closed)) throw new Error(`the outline of ${code} is missing or does not close`);
-    const missed = landmarks.filter((l) => !containsPoint(rings, l.lat, l.lon));
-    if (missed.length) throw new Error(`the outline of ${code} does not hold ${missed.map((l) => l.name).join(', ')}`);
-    return (p) => containsPoint(rings, p.lat, p.lon) && !onBorder(rings, p);
+    // With a kept outline a camera is inside both, so that a stray ring in this run's border lets nothing in (N23)
+    return (p) => containsPoint(rings, p.lat, p.lon) && (!kept || containsPoint(kept, p.lat, p.lon)) && !onBorder(rings, p);
 }
 
 /**
  * allows(place): inside one of these countries (N8). The own country's outline must be usable; a neighbour's that is not is
- * named in missing, and its cameras are then inside no outline.
+ * named in missing, and its cameras are then inside no outline. warnings: what the run must say; a neighbour taken from its
+ * kept outline is a line in the log only, as an extract of one country need not hold its neighbour's whole border (N18.3).
  */
 export async function insideAny(codes, own, osmDir, landmarks) {
     const outlines = [];
     const countries = [];
     const missing = [];
+    const warnings = [];
     for (const code of codes) {
+        const say = (text, file) => (file || code === own ? warnings.push(text) : console.log(`  ${text}`));
         try {
-            outlines.push(await countryOutline(code, osmDir, code === own ? landmarks : []));
+            outlines.push(await countryOutline(code, osmDir, code === own ? landmarks : [], say));
             countries.push(code);
         } catch (e) {
             if (code === own) throw e;
             missing.push(code);
         }
     }
-    return { countries, missing, allows: (p) => outlines.some((inside) => inside(p)) };
+    return { countries, missing, warnings, allows: (p) => outlines.some((inside) => inside(p)) };
 }
 
 /** The region's rule with allows(place). */

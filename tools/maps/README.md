@@ -6,12 +6,48 @@ Builds regional downloadable offline map packs (`.zip` + `manifest.json`) for Zk
 - **Singapore & Malaysia:** `sg`, `my-peninsular`, `my-east` (Sabah, Sarawak & Labuan)
 - **Australia:** `au-vic`, `au-nsw` (incl. ACT), `au-qld`, `au-wa`, `au-sa`, `au-tas`, `au-nt`
 - **New Zealand:** `nz` (one pack)
+- **Netherlands:** `nl-north` (Groningen, Friesland, Drenthe), `nl-overijssel` (Overijssel, Flevoland), `nl-gelderland` (Gelderland), `nl-north-holland` (North Holland, Utrecht), `nl-south-holland` (South Holland, Zeeland), `nl-south` (North Brabant, Limburg)
+- **Denmark:** `dk-west` (Jutland, Funen), `dk-east` (Zealand, Bornholm)
+- **Norway:** `no-vest` (Rogaland, Møre og Romsdal, Agder, Vestland), `no-ost` (Oslo, Akershus, Østfold, Innlandet, Buskerud, Vestfold, Telemark), `no-north` (Trøndelag, Nordland, Troms, Finnmark)
+- **Sweden:** `se-skane` (Skåne, Blekinge), `se-gotaland-west` (Halland, Västra Götaland), `se-gotaland-east` (Östergötland, Jönköping, Kronoberg, Kalmar, Gotland), `se-svealand-east` (Stockholm, Uppsala, Södermanland), `se-svealand-west` (Värmland, Örebro, Västmanland, Dalarna), `se-norrland` (Gävleborg, Västernorrland, Jämtland, Västerbotten, Norrbotten)
+
+A part is one or more whole provinces or counties, cut as the box of their outline plus about 0.1 degree, so neighbouring parts overlap widely; a pack holds every road of its country inside its box. The app takes the smallest box that holds the car and keeps the active map while the car is inside its box. Left out: the Caribbean Netherlands, Svalbard and Jan Mayen.
+
+In these regions a limit is the plain `maxspeed`: limits by time of day or season (`maxspeed:conditional`) are ignored and make no school zone; `NL:urban`, `DK:urban`, `NO:urban` and `SE:urban` mean 50; every other code, `none` and `variable` have no limit.
+
+**A pack holds the roads of everything in its box that has a map of ours**, whichever extract they come from: the app chooses by boxes and may stay on a neighbouring country's map. `extract` in `regions.json` is one extract or a list, the own country's first: the Danish parts take the Danish, Norwegian and Swedish ones, the Danish, Norwegian and Swedish parts whose box reaches into another of the three take that one too. A new country next to an old one means the old one's list grows as well (Germany or Belgium would join the lists of the Dutch parts). The cuts are joined with `osmium merge` and `time-filter`: an object in two extracts is in the pack once, in its newest version. With one extract missing or refused the region is held back. The data date of the pack is that of its oldest extract. Danish and Swedish cameras are in the Danish and Swedish parts; Norwegian parts hold no camera, also none of Sweden's or Denmark's. The Danish parts draw no border lines, as the relations hold region borders.
+
+A pack over 14 MB zipped, or whose unzipped size is over 1.25 times that of the published `au-nsw`, is held back (`sizeLimit` in `regions.json`): the region has to be split. In Norway and Sweden `mapbg.bin` is also kept under the largest published one (`mapbgMaxBytes`, 83,169 bytes, `au-wa`): the lines get coarser and small islands drop out.
+
+Coastline that stops at a land border is not closed into land, in any pack: such a mainland is not filled in the overview of the map background (today's `my-peninsular` shows none at Kuala Lumpur).
 
 Left out: Macquarie Island (Tasmania), and the Chatham Islands, the uninhabited subantarctic islands and all other land beyond 180 degrees (New Zealand). New Zealand has no land border, so its map draws no border lines (`borderLines`): the extract would add region and local board borders.
 
 The `au-qld` box reaches into the islands of Papua New Guinea. The Australian extract holds no road or camera of theirs there (checked against the extract of 20 December 2026), so the pack holds none and nothing is done about it.
 
 Each pack zip contains 4 flat files: `pack.json`, `limits.bin` (v4), `cameras.bin` (v2), and `mapbg.bin` (v1), clipped with a 3–8 km border overlap buffer for seamless border crossing.
+
+## Speed limit coverage by region & road class
+
+Percentage of OpenStreetMap road ways with an explicit `maxspeed` tag (Dec 2026 Geofabrik extracts; each major class includes its `*_link` ramps):
+
+| Region | Motorway / Expressway | Trunk / Highway | Primary | Secondary | Tertiary | Unclassified | Residential / Living st | Major roads (Mwy–Sec) | All roads |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **Singapore (`sg`)**\* | 91.0% | 66.9% | 92.7% | 87.7% | 85.1% | 65.7% | 81.8% | **87.9%** | **83.3%** |
+| **Queensland (`au-qld`)** | 94.4% | 92.1% | 86.3% | 75.2% | 52.9% | 21.1% | 30.7% | **84.0%** | **45.8%** |
+| **South Australia (`au-sa`)** | 86.9% | 87.8% | 86.9% | 78.4% | 60.3% | 19.4% | 42.5% | **83.2%** | **48.7%** |
+| **NSW & ACT (`au-nsw`)** | 87.9% | 91.4% | 87.7% | 73.0% | 52.1% | 20.7% | 38.1% | **82.1%** | **47.6%** |
+| **Western Australia (`au-wa`)** | 71.7% | 86.7% | 84.9% | 69.6% | 32.6% | 18.4% | 18.5% | **80.0%** | **36.4%** |
+| **Victoria (`au-vic`)** | 83.6% | 88.0% | 82.0% | 67.2% | 49.2% | 18.6% | 31.5% | **77.8%** | **42.1%** |
+| **Northern Territory (`au-nt`)** | — | 82.0% | 54.9% | 58.1% | 38.7% | 8.0% | 30.9% | **66.3%** | **32.6%** |
+| **Tasmania (`au-tas`)** | 65.4% | 77.6% | 75.9% | 44.1% | 41.4% | 9.8% | 20.8% | **63.6%** | **30.1%** |
+| **Peninsular MY (`my-peninsular`)** | 56.7% | 27.7% | 40.2% | 28.4% | 21.2% | 5.1% | 7.0% | **35.9%** | **12.8%** |
+| **East Malaysia (`my-east`)** | 56.5% | 43.8% | 25.4% | 14.7% | 9.3% | 3.3% | 1.6% | **30.3%** | **6.0%** |
+
+*\*Singapore's bounding-box scan slightly overlaps southern Johor Bahru (which lowers the raw Trunk figure); inside Singapore itself, untagged roads also fall back to Singapore's statutory **50 km/h** default plus LTA 40 km/h School Zones.*
+
+- **Included tagged roads:** every road with an explicit OSM `maxspeed` tag across all classes (including Tertiary, Unclassified, Residential, and service roads).
+- **Included untagged roads (for in-app Map Editor overrides):** all untagged roads in Singapore (with 50 km/h fallback); untagged **Motorway, Trunk, Primary, and Secondary** roads (and `*_link` ramps) in Malaysia, Australia, and New Zealand (`EXPANDED_UNTAGGED_CLASSES` in `build-pack.mjs`). Untagged Tertiary, Unclassified, and Residential roads outside Singapore are omitted to keep pack size and memory lean.
 
 ## Usage (from repo root)
 
@@ -34,10 +70,20 @@ bash tools/maps/bench-packs.sh
 
 - Every region in `regions.json` names its `countryCode` and its `neighbours`: those with a land border, and those across the sea whose land lies in the region's box. All allowed: every camera of the region is in the pack.
 - Own country not allowed: no camera from any source.
-- A neighbour not allowed or not listed: only cameras inside the outline of an allowed country, own or neighbour (OSM relations, cut by `fetch-extract.sh` into `countries.opl`; Singapore's is the outline the limits use). One at sea, in a gap or within 10 m of a border line is left out. Without an own outline that closes and holds the region's landmarks the region is held back; an allowed neighbour without a usable outline has its cameras left out, with a line in the run's summary and a warning in the issue.
+- A neighbour not allowed or not listed: only cameras inside the outline of an allowed country, own or neighbour (OSM relations, cut by `fetch-extract.sh` into `countries.opl`; or the kept outline below; Singapore's is the outline the limits use). One at sea, in a gap or within 10 m of a border line is left out. Without an own outline that closes and holds the region's landmarks the region is held back; an allowed neighbour without a usable outline has its cameras left out, with a line in the run's summary and a warning in the issue.
 - A pack with no camera at all has `camerasFormat` 3, so that an app before 1.1.1 says "App update required"; every other pack stays at 2.
 
 A camera left out is not in the pack, `manifest.json`, the kept source lists, the issue or the log. Speed limits and school zones are unaffected. A list that is missing or damaged stops the build. Both ways of publishing check the finished zips against the list first and upload nothing if one breaks it. The sync of the maps repository removes each kept list in `last-good/` that the list does not allow at that moment, and is refused if it cannot tell.
+
+## Kept country outlines
+
+`outlines/<code>.json` (`my`, `nl`, `dk`, `se`, `be`) holds a country's border, its date and area, and control points on both sides of its land borders, like `sg.json`. The camera rules take a country's outline from the first of these: this run's OSM relation; the same with gaps of at most 500 m joined; the kept outline. Where there is a usable kept outline a camera must be inside both it and this run's outline, so that a stray ring in this run's border lets nothing in. The first two must be closed, within 5% of the kept area, right at 98% of the control points and hold the region's landmarks. Parts overseas (the Caribbean Netherlands) are left out first. For the region's own country a fallback is a warning (summary and issue); for a neighbour it is a line in the log, as an extract of one country need not hold its neighbour's whole border. A kept file that is missing or damaged is a warning naming it, and the relation is used with gaps joined; if that does not close either, an own country holds the region back and a neighbour's cameras are left out.
+
+No build writes these files. To write one again from a good extract of that country (its control points stay and must agree):
+
+```bash
+node tools/maps/outline.mjs --keep NL tools/maps/.cache/osm-nl-south/countries.opl 2026-12-23T00:00:00Z
+```
 
 ## Singapore outline and the hold-back rule
 
@@ -156,10 +202,10 @@ Do Step 3 again with both boxes empty. Otherwise the first full run is the next 
 
 ### First run of new regions
 
-For regions that were never published (now `au-sa`, `au-tas`, `au-nt`, `nz`):
+For regions that were never published (now the seventeen of the Netherlands, Denmark, Norway and Sweden):
 
 1. Send the builder to the maps repository: rehearse with `bash tools/maps/publish-maps.sh --sync-only --dry-run`, then run `bash tools/maps/publish-maps.sh --sync-only`.
-2. Start a run as in Step 3 with `au-sa au-tas au-nt nz` in the first box and the second box empty. A monthly run that comes first builds them too, as they count as old.
+2. Start a run as in Step 3 with `nl-north nl-overijssel nl-gelderland nl-north-holland nl-south-holland nl-south dk-west dk-east no-vest no-ost no-north se-skane se-gotaland-west se-gotaland-east se-svealand-east se-svealand-west se-norrland` in the first box and the second box empty. A monthly run that comes first builds them too, as they count as old.
 3. Each pack that passes is added to `manifest.json`; the other packs on the release do not change. There is nothing to compare a first pack with, so look at its log: size of the zip, `mapbg.bin`, number of cameras.
 4. A region that fails is not in `manifest.json` and the issue names it. After `first pack check`, look at the named places on OpenStreetMap: restart if a limit was lost by an edit, correct `mustHave` if the place is wrong. Only when you want the pack as it is, give the id in both boxes.
 5. In the app, check for updates: the new maps are offered without an app update.
@@ -221,6 +267,22 @@ A new region goes in `tools/maps/regions.json`; after a sync and a run, installe
 ### Good to know
 
 - `actions/checkout` must be 6.0.3 or newer (the workflow uses `@v7`): the maps repository stores its commits in Git's SHA-256 format, which older versions cannot fetch ("couldn't find remote ref").
-- A job may run for 6 hours at most, on a machine with 4 processors, 16 GB of memory and 14 GB of disk. The three extracts are 984 MB (Australia), 408 MB (New Zealand) and 255 MB (Malaysia, Singapore and Brunei), about 1.65 GB; with the cut files of all regions a run needs about 3.5 GB (an estimate from those sizes).
+- A job may run for 6 hours at most, on a machine with 4 processors, 16 GB of memory and 14 GB of disk. A run over all regions, measured against that:
+
+| | Disk |
+|---|---|
+| The seven extracts (Netherlands 1.42, Norway 1.38, Sweden 1.12, Australia 0.98, Denmark 0.50, New Zealand 0.41, Malaysia 0.26 GB) | 6.1 GB, but not at once: on GitHub each goes after its last region is cut |
+| The most on disk at one time: the Danish, Norwegian and Swedish extracts together (3.0 GB) with the temporary files of a region | about 4 GB (estimate) |
+| The cut files of all regions | about 4 GB (estimate) |
+| Zips, published packs for comparison | under 0.5 GB (estimate) |
+| Peak | under 8 GB of 14 (estimate) |
+
+  Time: about 1 to 2 of the 6 hours (estimate: the run of four regions from two extracts on 23 December 2026 took 11 minutes; the European extracts are bigger). Neither figure has been measured on a run over all regions.
 
 GitHub's own pages: [run a workflow by hand](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow), [notifications](https://docs.github.com/en/subscriptions-and-notifications/how-tos/managing-github-actions-notifications), [schedules](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows), [enable a workflow](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/disable-and-enable-workflows).
+
+## The guided setup's map
+
+`node tools/maps/build-wizard-map.mjs app/res/raw/limits.bin app/res/raw/mapbg.bin tools/maps/wizard-areas.json.gz tools/maps/wizard-relations.json.gz app/res/raw/wizmap.bin`
+cuts the map of the guided setup's pictures. The two `.json.gz` files are saved Overpass answers (parks and water, OpenStreetMap, ODbL); the script never goes
+online. Check: `node --test tools/maps/wizard-map.test.mjs`, which fails after the bundled map changes until the cut is made again.

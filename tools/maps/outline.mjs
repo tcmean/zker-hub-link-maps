@@ -1,12 +1,14 @@
 // Country outlines from OSM admin relations, with the fallbacks for the Singapore outline (DECISIONS R31, R33) and the OPL
-// reader build-pack.mjs shares. The monthly build never writes tools/maps/outlines/sg.json; this command does, on request:
+// reader build-pack.mjs shares. The kept outlines of the countries the camera rules need (more-regions N18) go the same way.
+// The monthly build never writes a file in tools/maps/outlines/; these commands do, on request:
 //   node tools/maps/outline.mjs --refresh tools/maps/.cache/osm-sg/sg-outline.opl <OSM date>
+//   node tools/maps/outline.mjs --keep <code> <countries.opl> <OSM date>     the file must already hold its control points
 // Data: (c) OpenStreetMap contributors, ODbL.
 import fs from 'node:fs';
 import path from 'node:path';
 import readline from 'node:readline';
 import { fileURLToPath } from 'node:url';
-import { joinChains } from '../osm-limits/build-background.mjs';
+import { joinChains, simplifyRing } from '../osm-limits/build-background.mjs';
 import { eachRecord } from './compare.mjs';
 
 export const KEPT_FILE = path.join(path.dirname(fileURLToPath(import.meta.url)), 'outlines', 'sg.json');
@@ -18,6 +20,13 @@ export const AREA_TOLERANCE = 0.05;
 export const CONTROL_SHARE = 0.98;
 /** At most this share of the reference's roads may change country with an outline (R44). */
 export const MAX_CHANGED_COUNTRY = 0.002;
+/** The countries with a kept outline besides Singapore (more-regions N18). */
+export const KEPT_CODES = ['BE', 'DK', 'MY', 'NL', 'SE'];
+export const keptPath = (code) => path.join(path.dirname(KEPT_FILE), `${code.toLowerCase()}.json`);
+/** [south, west, north, east] of a country with parts overseas: a piece of its border wholly outside is left out (N18.4). */
+const HOME = { NL: [49, 1, 57, 9] };
+/** A kept outline is simplified to this: under the 10 m within which a camera counts as on the border. */
+const KEPT_SIMPLIFY_M = 5;
 
 const M_PER_DEG = 111195;
 
@@ -259,6 +268,76 @@ export async function sgOutline(oplFile, { refBuf = null, keptFile = KEPT_FILE, 
   throw new Error(`no usable Singapore outline (${faults.join('; ')})`);
 }
 
+function readKept(file) {
+  const kept = JSON.parse(fs.readFileSync(file, 'utf8'));
+  if (!(kept.areaKm2 > 0) || !kept.control?.length || !kept.rings?.length) throw new Error('no area, control points or rings');
+  return kept;
+}
+
+/** The border of a country as chains, without the parts overseas. */
+async function countryChains(code, oplFile) {
+  const found = fs.existsSync(oplFile) ? (await relationWays(oplFile, 'ISO3166-1', [code])).get(code) || [] : [];
+  const home = HOME[code];
+  const chains = found.length ? joinChains(found) : [];
+  return home ? chains.filter((c) => c.some(([la, lo]) => la >= home[0] && lo >= home[1] && la <= home[2] && lo <= home[3])) : chains;
+}
+
+const landmarkFault = (rings, landmarks) => {
+  const missed = landmarks.filter((l) => !containsPoint(rings, l.lat, l.lon));
+  return missed.length ? `does not hold ${missed.map((l) => l.name).join(', ')}` : null;
+};
+
+/**
+ * A country's outline (N18): this run's relation; the same with gaps up to 500 m joined; the kept outline. The first two must
+ * pass the check against the kept one. A country without a kept outline, or whose file cannot be used, has its relation with
+ * gaps joined, checked for being closed and holding the landmarks. Returns { rings, step, faults, unusable } (unusable: why
+ * a kept file that should be there is not; kept: the rings of a usable kept outline), or throws.
+ */
+export async function keptOutline(code, oplFile, landmarks = []) {
+  const chains = await countryChains(code, oplFile);
+  let kept = null;
+  let unusable = null;
+  if (KEPT_CODES.includes(code)) {
+    try {
+      kept = readKept(keptPath(code));
+    } catch (e) {
+      unusable = `outlines/${path.basename(keptPath(code))} cannot be used (${e.code === 'ENOENT' ? 'it is missing' : 'it is damaged'})`;
+    }
+  }
+  if (!kept) {
+    const rings = joinGaps(chains);
+    const open = !rings.length || !rings.every(isClosed);
+    const fault = open ? 'is missing or does not close' : landmarkFault(rings, landmarks);
+    if (fault) throw new Error(`the outline of ${code} ${fault}${unusable ? `, and ${unusable}` : ''}`);
+    return { rings, step: 1, faults: '', unusable };
+  }
+  const tries = [() => chains, () => joinGaps(chains), () => kept.rings];
+  const faults = [];
+  for (let i = 0; i < tries.length; i++) {
+    const rings = tries[i]();
+    const fault = outlineFault(rings, kept) || landmarkFault(rings, landmarks);
+    if (!fault) return { rings, step: i + 1, faults: faults.join('; '), unusable, kept: kept.rings };
+    faults.push(`step ${i + 1}: ${fault}`);
+  }
+  throw new Error(`the outline of ${code} cannot be used (${faults.join('; ')})`);
+}
+
+/** Writes a country's kept outline from a relation that closes by itself; the control points in the file stay and must pass. */
+async function keep(code, oplFile, date) {
+  if (!KEPT_CODES.includes(code)) throw new Error(`no kept outline for ${code}: ${KEPT_CODES.join(', ')} have one`);
+  const file = keptPath(code);
+  const { control } = JSON.parse(fs.readFileSync(file, 'utf8'));
+  if (!control?.length) throw new Error(`${file} holds no control points`);
+  const chains = await countryChains(code, oplFile);
+  if (!chains.length || !chains.every(isClosed)) throw new Error('the relation does not close: the kept outline stays');
+  const rings = chains.map((r) => simplifyRing(r, KEPT_SIMPLIFY_M));
+  const next = { date, areaKm2: Math.round(areaKm2(rings) * 10) / 10, control, rings };
+  const wrong = control.filter(([, lat, lon, inside]) => containsPoint(rings, lat, lon) !== inside).map((c) => c[0]);
+  if (wrong.length) throw new Error(`control points on the wrong side: ${wrong.join(', ')}: the kept outline stays`);
+  writeKept(next, file);
+  console.log(`Wrote ${file}: ${rings.length} rings, ${next.areaKm2} km2`);
+}
+
 /** Rewrites the kept outline from a relation that closes by itself; the control points stay and must still pass. */
 async function refresh(oplFile, date) {
   const kept = JSON.parse(fs.readFileSync(KEPT_FILE, 'utf8'));
@@ -279,12 +358,13 @@ export function writeKept({ control, rings, ...head }, file = KEPT_FILE) {
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const [flag, file, date] = process.argv.slice(2);
-  if (flag !== '--refresh' || !file || !date) {
-    console.error('Usage: node tools/maps/outline.mjs --refresh <sg-outline.opl> <OSM date>');
+  const [flag, ...args] = process.argv.slice(2);
+  const run = flag === '--refresh' && args.length === 2 ? () => refresh(...args) : flag === '--keep' && args.length === 3 ? () => keep(...args) : null;
+  if (!run) {
+    console.error('Usage: node tools/maps/outline.mjs --refresh <sg-outline.opl> <OSM date> | --keep <code> <countries.opl> <OSM date>');
     process.exit(2);
   }
-  refresh(file, date).catch((e) => {
+  run().catch((e) => {
     console.error(e.message);
     process.exit(1);
   });

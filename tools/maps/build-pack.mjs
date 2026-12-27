@@ -21,7 +21,7 @@ import {
 } from '../speed-cameras/cameras.mjs';
 import { readOpl, sgOutline } from './outline.mjs';
 import { countByCountry, limitFaults, noLimitAt } from './compare.mjs';
-import { RegionError, retry, reportFailed, reportFallback, reportList, reportSmallLoss, reportOpenBorder, reportAccepted, acceptedIds, failureFile, checkIds } from './failures.mjs';
+import { RegionError, retry, reportFailed, reportFallback, reportList, reportSmallLoss, reportOpenBorder, reportBorder, reportAccepted, acceptedIds, failureFile, checkIds } from './failures.mjs';
 import { loadRules, regionRule, publishable, cameraArea, insideAny } from './camera-rules.mjs';
 import { ASSET, choose, heldTexts, lastGood, warningText, writeAsset } from './sources.mjs';
 import { joinChains, landRings, simplify, simplifyRing, clipLines, encodeBackground, shownName } from '../osm-limits/build-background.mjs';
@@ -270,7 +270,20 @@ function publishedLimits(zip, id, accepted) {
   }
 }
 
-async function buildRegion(reg, distDir, refDir, { accepted, unpublished, fallbacks, last, used, rules }) {
+/** Holds a pack back that is much larger than the largest the app has handled (more-regions N17.2). */
+function checkSize(downloadBytes, installedBytes, published) {
+  const { maxDownloadBytes, installedFactor, reference, referenceInstalledBytes } = cfg.sizeLimit;
+  const base = published.get(reference)?.installedBytes || referenceInstalledBytes;
+  const mb = (n) => `${(n / 1048576).toFixed(2)} MB`;
+  const faults = [];
+  if (downloadBytes > maxDownloadBytes) faults.push(`${mb(downloadBytes)} zipped (at most ${mb(maxDownloadBytes)})`);
+  if (installedBytes > installedFactor * base) {
+    faults.push(`${mb(installedBytes)} unzipped (at most ${installedFactor} times the ${mb(base)} of ${reference})`);
+  }
+  if (faults.length) throw new RegionError('size', `the pack is too large, ${faults.join(' and ')}; the region has to be split`);
+}
+
+async function buildRegion(reg, distDir, refDir, { accepted, unpublished, published, fallbacks, borders, last, used, rules }) {
   const sources = { last, used, accepted: accepted.includes(reg.id) };
   // The lists come before anything that can hold the region back, so that a shrunken one is named then too (R57a)
   const zones = reg.schoolZones === 'sg-lta' ? (await sgSource('school-zones', sources)).records : [];
@@ -316,8 +329,9 @@ async function buildRegion(reg, distDir, refDir, { accepted, unpublished, fallba
     const key = 'osm-' + reg.id;
     await sourceList(key, osmCameras(camNodes, ways, osmDateStr), sources, { countries: [], restricted: true, allows: () => true }).catch(() => {});
     if (used.has(key)) delete used.get(key).gone;
-    throw new RegionError(reg.countryCode === 'SG' ? 'outline' : 'other', e.message);
+    throw new RegionError(reg.countryCode === 'SG' ? 'outline' : 'border', e.message);
   }
+  if (area.warnings?.length) borders.set(reg.id, area.warnings);
   for (const code of area.missing || []) reportOpenBorder(reg.id, code);
   const osm = area.countries.length ? await sourceList('osm-' + reg.id, osmCameras(camNodes, ways, osmDateStr), sources, area)
     : { date: osmDateStr, records: [] };
@@ -377,17 +391,24 @@ async function buildRegion(reg, distDir, refDir, { accepted, unpublished, fallba
   const bgBoxObj = toBoxObj(reg.bgBox);
   const fineBoxObj = toBoxObj(reg.fineBox);
   const land = landRings(chains, bgBoxObj);
+  // mapbgMaxBytes (a long coast, N17.3): the lines get coarser until the file fits, and islands below the tolerance drop out
+  const cap = reg.mapbgMaxBytes;
   let coarse = 300;
+  let fine = 15;
   let bgBuf;
   for (;;) {
     bgBuf = encodeBackground([
       { kind: 1, tier: 0, rings: simple(land.rings, coarse).filter((r) => r.length >= 4) },
-      { kind: 1, tier: 1, rings: landRings(simple(chains, 15), fineBoxObj).rings },
+      { kind: 1, tier: 1, rings: landRings(simple(chains, fine), fineBoxObj).rings.filter((r) => !cap || r.length >= 4) },
       { kind: 2, tier: 0, rings: simple(borderLines, coarse).filter((r) => r.length >= 2) },
-      { kind: 2, tier: 1, rings: clipLines(simple(borderLines, 15), fineBoxObj) },
+      { kind: 2, tier: 1, rings: clipLines(simple(borderLines, fine), fineBoxObj) },
     ], bgNames);
-    if (bgBuf.length <= 290000 || coarse >= 1500) break;
-    coarse += 200;
+    if (bgBuf.length <= (cap || 290000) || coarse >= (cap ? 8000 : 1500)) break;
+    if (coarse < 1500) coarse += 200;
+    else { coarse += 1000; fine *= 2; }
+  }
+  if (cap && bgBuf.length > cap) {
+    throw new RegionError('size', `mapbg.bin is ${bgBuf.length} bytes with the coarsest lines (at most ${cap}); the region has to be split`);
   }
   console.log(`  mapbg.bin: ${(bgBuf.length / 1024).toFixed(1)} KB (coarse ${coarse} m, ${bgNames.length} places)`);
 
@@ -436,6 +457,12 @@ async function buildRegion(reg, distDir, refDir, { accepted, unpublished, fallba
 
   const downloadBytes = fs.statSync(zipPath).size;
   const installedBytes = limitsBuf.length + camsBuf.length + bgBuf.length + packJsonBuf.length;
+  try {
+    checkSize(downloadBytes, installedBytes, published);
+  } catch (e) {
+    fs.rmSync(zipPath, { force: true });
+    throw e;
+  }
   const sha256 = sha256File(zipPath);
   console.log(`  ${reg.id}.zip: ${(downloadBytes / 1048576).toFixed(2)} MB compressed, ${(installedBytes / 1048576).toFixed(2)} MB installed, sha256 ${sha256.slice(0, 12)}...`);
 
@@ -537,7 +564,9 @@ async function buildBundle(outDir, refFile, accepted, rules) {
   const [myRule, sgRule] = [regionRule(rules, my), regionRule(rules, sg)];
   let allows = () => true;
   if (myRule.restricted || sgRule.restricted || !myRule.countries.length || !sgRule.countries.length) {
-    ({ allows } = await insideAny(['SG', 'MY'].filter((c) => rules.allows(c)), 'MY', myDir, my.landmarks));
+    let warnings;
+    ({ allows, warnings } = await insideAny(['SG', 'MY'].filter((c) => rules.allows(c)), 'MY', myDir, my.landmarks));
+    for (const text of warnings) console.log(`  WARNING ${text}`);
   }
   for (const [dir, reg] of [[myDir, my], [sgDir, sg]]) {
     // The Peninsular extract is its box already; of Singapore's only what lies in Singapore or in that box is taken
@@ -649,6 +678,7 @@ async function main() {
 
   const accepted = acceptedIds(arg('--accept', ''));
   const fallbacks = new Map();
+  const borders = new Map();
   const held = [];
   const built = new Set();
   // the last good lists as the run found them, what the asset will hold, and the warnings by list
@@ -663,12 +693,13 @@ async function main() {
     const used = new Map();
     try {
       const unpublished = !!refDir && !published.has(reg.id);
-      const entry = await buildRegion(reg, distDir, refDir, { accepted, unpublished, fallbacks, last, used, rules });
+      const entry = await buildRegion(reg, distDir, refDir, { accepted, unpublished, published, fallbacks, borders, last, used, rules });
       existing.set(entry.id, entry);
       built.add(entry.id);
       // only now: a region held back after its outline has one state, not published (R49)
       const fallback = fallbacks.get(reg.id);
       if (fallback) reportFallback(reg.id, fallback.step, fallback.faults);
+      for (const text of borders.get(reg.id) || []) reportBorder(reg.id, `${text}. The region was built.`);
       // only lists that a built region really used are kept
       for (const [key, r] of used) {
         // a region's own list, also the last good one, is stored as the rules filtered it

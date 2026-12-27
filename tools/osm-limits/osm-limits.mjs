@@ -74,7 +74,7 @@ const MPH = 1.609344;
 export function parseMaxspeed(value) {
   if (typeof value !== 'string') return 0;
   const v = value.trim().toLowerCase();
-  if (v === 'sg:urban') return 50;
+  if (/^(sg|nl|dk|no|se):urban$/.test(v)) return 50;
   const m = /^(\d{1,3})(?:\s*(km\/h|kmh|kph|mph))?(?:\s*;.*)?$/.exec(v);
   if (!m) return 0;
   let n = Number(m[1]);

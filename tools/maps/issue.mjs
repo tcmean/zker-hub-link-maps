@@ -42,6 +42,7 @@ function thisRun() {
   const lists = new Map();
   const taken = new Set(); // texts of lists that accept took
   const open = new Set(); // and of borders that could not be used (N10f)
+  const border = new Set(); // and of country outlines that did not pass (N18)
   const published = new Set();
   let general = null;
   let chosen = null; // on the schedule, the regions this run was to build (R58)
@@ -59,6 +60,7 @@ function thisRun() {
     if (entry.list && valid.includes(entry.list.id)) lists.set(entry.list.id, [...(lists.get(entry.list.id) || []), entry.list.text]);
     if (entry.list?.taken) taken.add(entry.list.text);
     if (entry.list?.open) open.add(entry.list.text);
+    if (entry.list?.border) border.add(entry.list.text);
     if (entry.chosen) chosen = entry.chosen;
     if (entry.fresh) fresh = entry.fresh;
     if (entry.general) general = entry.general;
@@ -76,7 +78,7 @@ function thisRun() {
   }
   for (const map of [warned, lists]) for (const id of map.keys()) if (!passed.includes(id)) map.delete(id); // one state for a region
   if (CANCELLED) general ??= 'the run was cancelled or timed out';
-  return { failed, warned, lists, taken, open, passed, fresh, requested, general, idle: chosen?.length === 0 };
+  return { failed, warned, lists, taken, open, border, passed, fresh, requested, general, idle: chosen?.length === 0 };
 }
 
 /**
@@ -98,15 +100,16 @@ function addReleaseFaults(run) {
   }
 }
 
-/** What a warning about a list is: 'open' (border), 'taken' (by accept) or 'lists' (a saved one was used). */
-const kindOf = (run, text) => (run.open.has(text) ? 'open' : run.taken.has(text) ? 'taken' : 'lists');
+/** What a warning about a list is: 'open' or 'border', 'taken' (by accept) or 'lists' (a saved one was used). */
+const kindOf = (run, text) => (run.border.has(text) ? 'border' : run.open.has(text) ? 'open' : run.taken.has(text) ? 'taken' : 'lists');
 
-function title({ failed, warned, lists = [], taken = [], open = [] }) {
+function title({ failed, warned, lists = [], taken = [], open = [], border = [] }) {
   if (failed.length) return `Map build failed: ${failed.includes(ALL) ? 'the run' : failed.join(', ')}`;
   const what = [...(warned.length ? ['saved border'] : []), ...(lists.length ? ['saved source list'] : []),
     ...(taken.length ? ['accepted source list'] : [])].join(' and ');
   const used = what && `${what} used for ${inOrder([...new Set([...warned, ...lists, ...taken])]).join(', ')}`;
-  return `Map build warning: ${[used, open.length && `open border for ${open.join(', ')}`].filter(Boolean).join('; ')}`;
+  return `Map build warning: ${[used, open.length && `open border for ${open.join(', ')}`,
+    border.length && `country border check for ${border.join(', ')}`].filter(Boolean).join('; ')}`;
 }
 
 /** The text of one run, or of what is still open: users' state, reason, first advice, restart, link. */
@@ -153,10 +156,12 @@ function describe(state, run) {
   listPart('taken', 'A shrunken source list was taken by accept; users have the new map.', 'check that the places named are really gone.');
   listPart('open', 'The border of an allowed neighbour cannot be used; users have the new map without its cameras.',
     'check the border of that country on OpenStreetMap when convenient; it is tried again on every run.');
+  listPart('border', 'A country border did not pass its check, or its kept file cannot be used; users have the new map.',
+    'check the border of that country on OpenStreetMap, or restore its file in outlines/ and sync, when convenient.');
   if (!run.failed.size && state.failed.length) {
     parts.push(`**Still failing: ${state.failed.map((id) => (id === ALL ? 'the run (it closes when a run over all regions passes)' : id)).join(', ')}.** Users keep the current version of these.`);
   }
-  const left = state.failed.length ? state.failed : inOrder([...new Set([...state.warned, ...(state.lists || []), ...(state.taken || []), ...(state.open || [])])]);
+  const left = state.failed.length ? state.failed : inOrder([...new Set([...state.warned, ...(state.lists || []), ...(state.taken || []), ...(state.open || []), ...(state.border || [])])]);
   if (left.length) parts.push(restartText(left.filter((id) => id !== ALL)));
   parts.push(`Run: ${RUN_URL}`);
   return parts.join('\n\n') + '\n';
@@ -207,13 +212,13 @@ function write(run) {
     warned: inOrder([...before.warned.filter(stays), ...run.warned.keys()]),
   };
   // by region, what was warned about a list (one used in place of the new one, or one taken by accept) or an open border
-  for (const key of ['lists', 'taken', 'open']) {
+  for (const key of ['lists', 'taken', 'open', 'border']) {
     const now = [...run.lists].filter(([, texts]) => texts.some((t) => kindOf(run, t) === key)).map(([id]) => id);
     const ids = inOrder([...new Set([...(before[key] || []).filter(stays), ...now])]);
     if (ids.length) state[key] = ids;
   }
   if (before.full && state.failed.includes(ALL)) state.full = true;
-  const nothingLeft = !state.failed.length && !state.warned.length && !state.lists && !state.taken && !state.open;
+  const nothingLeft = !state.failed.length && !state.warned.length && !state.lists && !state.taken && !state.open && !state.border;
   if (run.failed.size) state.sig = fingerprint(state, run);
 
   if (!issue) {

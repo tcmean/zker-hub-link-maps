@@ -13,8 +13,25 @@
     "nz": {
       "url": "https://download.geofabrik.de/australia-oceania/new-zealand-latest.osm.pbf",
       "file": "new-zealand-latest.osm.pbf"
+    },
+    "nl": {
+      "url": "https://download.geofabrik.de/europe/netherlands-latest.osm.pbf",
+      "file": "netherlands-latest.osm.pbf"
+    },
+    "dk": {
+      "url": "https://download.geofabrik.de/europe/denmark-latest.osm.pbf",
+      "file": "denmark-latest.osm.pbf"
+    },
+    "no": {
+      "url": "https://download.geofabrik.de/europe/norway-latest.osm.pbf",
+      "file": "norway-latest.osm.pbf"
+    },
+    "se": {
+      "url": "https://download.geofabrik.de/europe/sweden-latest.osm.pbf",
+      "file": "sweden-latest.osm.pbf"
     }
   },
+  "sizeLimit": { "maxDownloadBytes": 14680064, "installedFactor": 1.25, "reference": "au-nsw", "referenceInstalledBytes": 17274366 },
   "regions": [
     {
       "id": "sg",
@@ -365,6 +382,567 @@
         { "name": "Christchurch", "lat": -43.5310, "lon": 172.6364 },
         { "name": "Dunedin", "lat": -45.8741, "lon": 170.5036 },
         { "name": "Queenstown", "lat": -45.0322, "lon": 168.6610 }
+      ]
+    },
+    {
+      "id": "nl-north",
+      "name": "Netherlands North",
+      "country": "Netherlands",
+      "countryCode": "NL",
+      "neighbours": ["BE", "DE"],
+      "extract": "nl",
+      "iso": ["NL-DR", "NL-FR", "NL-GR"],
+      "isoTag": "ISO3166-2",
+      "defaultLimit50": false,
+      "schoolZones": null,
+      "cameraSources": ["osm"],
+      "bufferKm": 8,
+      "coreBounds": [52.61, 4.82, 53.58, 7.23],
+      "bounds": [52.51, 4.72, 53.68, 7.33],
+      "bgBox": [52.41, 4.62, 53.78, 7.43],
+      "fineBox": [53.05, 6.30, 53.35, 6.80],
+      "credits": "OpenStreetMap contributors (ODbL 1.0)",
+      "mustHave": [
+        { "name": "A28 near Hoogeveen", "at": [52.71936, 6.46479] },
+        { "name": "A7 in Friesland", "at": [52.99053, 5.71780] },
+        { "name": "A32 near Heerenveen", "at": [52.85825, 6.03203] }
+      ],
+      "landmarks": [
+        { "name": "Groningen", "lat": 53.2191, "lon": 6.5680 },
+        { "name": "Leeuwarden", "lat": 53.2006, "lon": 5.7919 },
+        { "name": "Assen", "lat": 52.9952, "lon": 6.5605 },
+        { "name": "Emmen", "lat": 52.7889, "lon": 6.8939 },
+        { "name": "Heerenveen", "lat": 52.9568, "lon": 5.9270 },
+        { "name": "Drachten", "lat": 53.1091, "lon": 6.0948 },
+        { "name": "Hoogeveen", "lat": 52.7202, "lon": 6.4759 }
+      ]
+    },
+    {
+      "id": "nl-overijssel",
+      "name": "Overijssel & Flevoland",
+      "country": "Netherlands",
+      "countryCode": "NL",
+      "neighbours": ["BE", "DE"],
+      "extract": "nl",
+      "iso": ["NL-FL", "NL-OV"],
+      "isoTag": "ISO3166-2",
+      "defaultLimit50": false,
+      "schoolZones": null,
+      "cameraSources": ["osm"],
+      "bufferKm": 8,
+      "coreBounds": [52.12, 5.06, 52.85, 7.07],
+      "bounds": [52.02, 4.96, 52.95, 7.17],
+      "bgBox": [51.92, 4.86, 53.05, 7.27],
+      "fineBox": [52.40, 5.95, 52.60, 6.25],
+      "credits": "OpenStreetMap contributors (ODbL 1.0)",
+      "mustHave": [
+        { "name": "A28 near Staphorst", "at": [52.60664, 6.20671] },
+        { "name": "A6 near Lelystad", "at": [52.60956, 5.63991] },
+        { "name": "A1 near Rijssen", "at": [52.25385, 6.43412] }
+      ],
+      "landmarks": [
+        { "name": "Zwolle", "lat": 52.5090, "lon": 6.0944 },
+        { "name": "Enschede", "lat": 52.2210, "lon": 6.8941 },
+        { "name": "Almere", "lat": 52.3705, "lon": 5.2186 },
+        { "name": "Lelystad", "lat": 52.5151, "lon": 5.4769 },
+        { "name": "Deventer", "lat": 52.2532, "lon": 6.1585 },
+        { "name": "Hengelo", "lat": 52.2659, "lon": 6.7924 },
+        { "name": "Almelo", "lat": 52.3564, "lon": 6.6636 }
+      ]
+    },
+    {
+      "id": "nl-gelderland",
+      "name": "Gelderland",
+      "country": "Netherlands",
+      "countryCode": "NL",
+      "neighbours": ["BE", "DE"],
+      "extract": "nl",
+      "iso": ["NL-GE"],
+      "isoTag": "ISO3166-2",
+      "defaultLimit50": false,
+      "schoolZones": null,
+      "cameraSources": ["osm"],
+      "bufferKm": 8,
+      "coreBounds": [51.73, 4.99, 52.52, 6.83],
+      "bounds": [51.63, 4.89, 52.62, 6.93],
+      "bgBox": [51.53, 4.79, 52.72, 7.03],
+      "fineBox": [51.85, 5.70, 52.10, 6.10],
+      "credits": "OpenStreetMap contributors (ODbL 1.0)",
+      "mustHave": [
+        { "name": "A50 near Arnhem", "at": [52.02019, 5.89479] },
+        { "name": "A1 near Barneveld", "at": [52.17089, 5.62273] },
+        { "name": "A15 near Tiel", "at": [51.91484, 5.49071] }
+      ],
+      "landmarks": [
+        { "name": "Arnhem", "lat": 51.9843, "lon": 5.9109 },
+        { "name": "Nijmegen", "lat": 51.8475, "lon": 5.8638 },
+        { "name": "Apeldoorn", "lat": 52.2156, "lon": 5.9639 },
+        { "name": "Ede", "lat": 52.0458, "lon": 5.6702 },
+        { "name": "Zutphen", "lat": 52.1397, "lon": 6.1948 }
+      ]
+    },
+    {
+      "id": "nl-north-holland",
+      "name": "North Holland & Utrecht",
+      "country": "Netherlands",
+      "countryCode": "NL",
+      "neighbours": ["BE", "DE"],
+      "extract": "nl",
+      "iso": ["NL-NH", "NL-UT"],
+      "isoTag": "ISO3166-2",
+      "defaultLimit50": false,
+      "schoolZones": null,
+      "cameraSources": ["osm"],
+      "bufferKm": 8,
+      "coreBounds": [51.86, 4.48, 53.21, 5.63],
+      "bounds": [51.76, 4.38, 53.31, 5.73],
+      "bgBox": [51.66, 4.28, 53.41, 5.83],
+      "fineBox": [52.25, 4.75, 52.50, 5.10],
+      "credits": "OpenStreetMap contributors (ODbL 1.0)",
+      "mustHave": [
+        { "name": "A9 near Alkmaar", "at": [52.54756, 4.71983] },
+        { "name": "A12 west of Utrecht", "at": [52.06925, 4.88035] },
+        { "name": "A1 at Amersfoort", "at": [52.17597, 5.42784] }
+      ],
+      "landmarks": [
+        { "name": "Amsterdam", "lat": 52.3731, "lon": 4.8925 },
+        { "name": "Haarlem", "lat": 52.3885, "lon": 4.6388 },
+        { "name": "Alkmaar", "lat": 52.6313, "lon": 4.7504 },
+        { "name": "Utrecht", "lat": 52.0907, "lon": 5.1216 },
+        { "name": "Amersfoort", "lat": 52.1562, "lon": 5.3897 }
+      ]
+    },
+    {
+      "id": "nl-south-holland",
+      "name": "South Holland & Zeeland",
+      "country": "Netherlands",
+      "countryCode": "NL",
+      "neighbours": ["BE", "DE"],
+      "extract": "nl",
+      "iso": ["NL-ZE", "NL-ZH"],
+      "isoTag": "ISO3166-2",
+      "defaultLimit50": false,
+      "schoolZones": null,
+      "cameraSources": ["osm"],
+      "bufferKm": 8,
+      "coreBounds": [51.20, 3.31, 52.33, 5.03],
+      "bounds": [51.10, 3.21, 52.43, 5.13],
+      "bgBox": [51.00, 3.11, 52.53, 5.23],
+      "fineBox": [51.82, 4.30, 52.12, 4.65],
+      "credits": "OpenStreetMap contributors (ODbL 1.0)",
+      "mustHave": [
+        { "name": "A4 near Leiden", "at": [52.15127, 4.53400] },
+        { "name": "A16 at Rotterdam", "at": [51.92267, 4.53685] },
+        { "name": "A58 in Zeeland", "at": [51.48268, 3.87183] }
+      ],
+      "landmarks": [
+        { "name": "Rotterdam", "lat": 51.9244, "lon": 4.4778 },
+        { "name": "Den Haag", "lat": 52.0800, "lon": 4.3113 },
+        { "name": "Leiden", "lat": 52.1595, "lon": 4.4909 },
+        { "name": "Dordrecht", "lat": 51.8144, "lon": 4.6692 },
+        { "name": "Gouda", "lat": 52.0115, "lon": 4.7106 },
+        { "name": "Middelburg", "lat": 51.4997, "lon": 3.6137 },
+        { "name": "Vlissingen", "lat": 51.4481, "lon": 3.5698 }
+      ]
+    },
+    {
+      "id": "nl-south",
+      "name": "North Brabant & Limburg",
+      "country": "Netherlands",
+      "countryCode": "NL",
+      "neighbours": ["BE", "DE"],
+      "extract": "nl",
+      "iso": ["NL-LI", "NL-NB"],
+      "isoTag": "ISO3166-2",
+      "defaultLimit50": false,
+      "schoolZones": null,
+      "cameraSources": ["osm"],
+      "bufferKm": 8,
+      "coreBounds": [50.75, 4.19, 51.83, 6.23],
+      "bounds": [50.65, 4.09, 51.93, 6.33],
+      "bgBox": [50.55, 3.99, 52.03, 6.43],
+      "fineBox": [51.25, 5.25, 51.65, 5.75],
+      "credits": "OpenStreetMap contributors (ODbL 1.0)",
+      "mustHave": [
+        { "name": "A2 south of Eindhoven", "at": [51.36687, 5.52697] },
+        { "name": "A58 near Tilburg", "at": [51.53973, 5.02777] },
+        { "name": "A67 near Venlo", "at": [51.39426, 6.07918] }
+      ],
+      "landmarks": [
+        { "name": "Eindhoven", "lat": 51.4393, "lon": 5.4786 },
+        { "name": "Maastricht", "lat": 50.8512, "lon": 5.6910 },
+        { "name": "Breda", "lat": 51.5888, "lon": 4.7760 },
+        { "name": "Tilburg", "lat": 51.5562, "lon": 5.0886 },
+        { "name": "'s-Hertogenbosch", "lat": 51.6889, "lon": 5.3031 },
+        { "name": "Venlo", "lat": 51.3702, "lon": 6.1689 }
+      ]
+    },
+    {
+      "id": "dk-west",
+      "name": "Denmark Jutland & Funen",
+      "country": "Denmark",
+      "countryCode": "DK",
+      "neighbours": ["DE", "SE"],
+      "extract": ["dk", "no", "se"],
+      "borderLines": false,
+      "iso": ["DK-81", "DK-82", "DK-83"],
+      "isoTag": "ISO3166-2",
+      "defaultLimit50": false,
+      "schoolZones": null,
+      "cameraSources": ["osm"],
+      "bufferKm": 8,
+      "coreBounds": [54.72, 8.07, 57.75, 11.66],
+      "bounds": [54.62, 7.97, 57.85, 11.76],
+      "bgBox": [54.52, 7.87, 57.95, 11.86],
+      "fineBox": [55.95, 9.95, 56.35, 10.35],
+      "credits": "OpenStreetMap contributors (ODbL 1.0)",
+      "mustHave": [
+        { "name": "E20 on Funen", "at": [55.38431, 10.23682] },
+        { "name": "E45 near Randers", "at": [56.47475, 9.98207] },
+        { "name": "E45 near Vejle", "at": [55.58195, 9.57510] }
+      ],
+      "landmarks": [
+        { "name": "Aarhus", "lat": 56.1496, "lon": 10.2134 },
+        { "name": "Odense", "lat": 55.3997, "lon": 10.3852 },
+        { "name": "Aalborg", "lat": 57.0463, "lon": 9.9215 },
+        { "name": "Esbjerg", "lat": 55.4665, "lon": 8.4521 },
+        { "name": "Kolding", "lat": 55.4895, "lon": 9.4791 }
+      ]
+    },
+    {
+      "id": "dk-east",
+      "name": "Denmark Zealand & Bornholm",
+      "country": "Denmark",
+      "countryCode": "DK",
+      "neighbours": ["DE", "SE"],
+      "extract": ["dk", "no", "se"],
+      "borderLines": false,
+      "iso": ["DK-84", "DK-85"],
+      "isoTag": "ISO3166-2",
+      "defaultLimit50": false,
+      "schoolZones": null,
+      "cameraSources": ["osm"],
+      "bufferKm": 8,
+      "coreBounds": [54.56, 10.87, 56.20, 15.16],
+      "bounds": [54.46, 10.77, 56.30, 15.26],
+      "bgBox": [54.36, 10.67, 56.40, 15.36],
+      "fineBox": [55.45, 12.30, 55.85, 12.70],
+      "credits": "OpenStreetMap contributors (ODbL 1.0)",
+      "mustHave": [
+        { "name": "E47 south of Vordingborg", "at": [55.15795, 11.95327] },
+        { "name": "E20 near Sorø", "at": [55.43138, 11.44705] },
+        { "name": "E47 north of København", "at": [55.78083, 12.52656] }
+      ],
+      "landmarks": [
+        { "name": "København", "lat": 55.6867, "lon": 12.5701 },
+        { "name": "Roskilde", "lat": 55.6433, "lon": 12.0819 },
+        { "name": "Helsingør", "lat": 56.0349, "lon": 12.6130 },
+        { "name": "Næstved", "lat": 55.2328, "lon": 11.7674 },
+        { "name": "Køge", "lat": 55.4565, "lon": 12.1819 },
+        { "name": "Hillerød", "lat": 55.9286, "lon": 12.3064 },
+        { "name": "Rønne", "lat": 55.0995, "lon": 14.7061 }
+      ]
+    },
+    {
+      "id": "no-vest",
+      "name": "Norway Vestlandet & Agder",
+      "country": "Norway",
+      "countryCode": "NO",
+      "neighbours": ["SE", "FI", "RU"],
+      "extract": "no",
+      "iso": ["NO-11", "NO-15", "NO-42", "NO-46"],
+      "isoTag": "ISO3166-2",
+      "defaultLimit50": false,
+      "schoolZones": null,
+      "cameraSources": ["osm"],
+      "bufferKm": 8,
+      "mapbgMaxBytes": 83169,
+      "coreBounds": [57.76, 4.09, 63.77, 9.67],
+      "bounds": [57.66, 3.99, 63.87, 9.77],
+      "bgBox": [57.56, 3.89, 63.97, 9.87],
+      "fineBox": [60.20, 5.10, 60.55, 5.55],
+      "credits": "OpenStreetMap contributors (ODbL 1.0)",
+      "mustHave": [
+        { "name": "E39 near Stavanger", "at": [58.86661, 5.71220] },
+        { "name": "E18 east of Kristiansand", "at": [58.18056, 8.14334] },
+        { "name": "E16 at Bergen", "at": [60.45984, 5.42744] }
+      ],
+      "landmarks": [
+        { "name": "Bergen", "lat": 60.3943, "lon": 5.3259 },
+        { "name": "Stavanger", "lat": 58.9700, "lon": 5.7318 },
+        { "name": "Kristiansand", "lat": 58.1461, "lon": 7.9957 },
+        { "name": "Haugesund", "lat": 59.4138, "lon": 5.2681 },
+        { "name": "Arendal", "lat": 58.4600, "lon": 8.7653 },
+        { "name": "Førde", "lat": 61.4522, "lon": 5.8572 },
+        { "name": "Ålesund", "lat": 62.4711, "lon": 6.1552 }
+      ]
+    },
+    {
+      "id": "no-ost",
+      "name": "Norway Østlandet",
+      "country": "Norway",
+      "countryCode": "NO",
+      "neighbours": ["SE", "FI", "RU"],
+      "extract": ["no", "se"],
+      "iso": ["NO-03", "NO-31", "NO-32", "NO-33", "NO-34", "NO-39", "NO-40"],
+      "isoTag": "ISO3166-2",
+      "defaultLimit50": false,
+      "schoolZones": null,
+      "cameraSources": ["osm"],
+      "bufferKm": 8,
+      "mapbgMaxBytes": 83169,
+      "coreBounds": [58.60, 7.10, 62.70, 12.87],
+      "bounds": [58.50, 7.00, 62.80, 12.97],
+      "bgBox": [58.40, 6.90, 62.90, 13.07],
+      "fineBox": [59.75, 10.45, 60.05, 11.05],
+      "credits": "OpenStreetMap contributors (ODbL 1.0)",
+      "mustHave": [
+        { "name": "E6 near Gardermoen", "at": [60.17524, 11.16701] },
+        { "name": "E6 near Moss", "at": [59.48257, 10.70461] },
+        { "name": "E18 near Holmestrand", "at": [59.47308, 10.27216] }
+      ],
+      "landmarks": [
+        { "name": "Oslo", "lat": 59.9133, "lon": 10.7390 },
+        { "name": "Drammen", "lat": 59.7437, "lon": 10.2044 },
+        { "name": "Lillehammer", "lat": 61.1145, "lon": 10.4670 },
+        { "name": "Hamar", "lat": 60.7947, "lon": 11.0681 },
+        { "name": "Tønsberg", "lat": 59.2677, "lon": 10.4081 },
+        { "name": "Fredrikstad", "lat": 59.2134, "lon": 10.9362 },
+        { "name": "Skien", "lat": 59.2091, "lon": 9.6075 }
+      ]
+    },
+    {
+      "id": "no-north",
+      "name": "Norway Trøndelag & Nord-Norge",
+      "country": "Norway",
+      "countryCode": "NO",
+      "neighbours": ["SE", "FI", "RU"],
+      "extract": ["no", "se"],
+      "iso": ["NO-18", "NO-50", "NO-55", "NO-56"],
+      "isoTag": "ISO3166-2",
+      "defaultLimit50": false,
+      "schoolZones": null,
+      "cameraSources": ["osm"],
+      "bufferKm": 8,
+      "mapbgMaxBytes": 83169,
+      "coreBounds": [62.26, 7.65, 71.38, 31.76],
+      "bounds": [62.16, 7.55, 71.48, 31.86],
+      "bgBox": [62.06, 7.45, 71.58, 31.96],
+      "fineBox": [63.30, 10.20, 63.55, 10.70],
+      "credits": "OpenStreetMap contributors (ODbL 1.0)",
+      "mustHave": [
+        { "name": "E6 east of Trondheim", "at": [63.41134, 10.81692] },
+        { "name": "E6 south of Trondheim", "at": [63.30119, 10.28710] },
+        { "name": "E8 near Tromsø", "at": [69.44900, 19.23530] }
+      ],
+      "landmarks": [
+        { "name": "Trondheim", "lat": 63.4304, "lon": 10.3952 },
+        { "name": "Bodø", "lat": 67.2844, "lon": 14.3818 },
+        { "name": "Tromsø", "lat": 69.6516, "lon": 18.9559 },
+        { "name": "Steinkjer", "lat": 64.0152, "lon": 11.4957 },
+        { "name": "Alta", "lat": 69.9666, "lon": 23.2733 },
+        { "name": "Narvik", "lat": 68.4384, "lon": 17.4272 },
+        { "name": "Mo i Rana", "lat": 66.3111, "lon": 14.1387 }
+      ]
+    },
+    {
+      "id": "se-skane",
+      "name": "Sweden Skåne & Blekinge",
+      "country": "Sweden",
+      "countryCode": "SE",
+      "neighbours": ["NO", "FI", "DK"],
+      "extract": ["se", "dk"],
+      "iso": ["SE-K", "SE-M"],
+      "isoTag": "ISO3166-2",
+      "defaultLimit50": false,
+      "schoolZones": null,
+      "cameraSources": ["osm"],
+      "bufferKm": 8,
+      "mapbgMaxBytes": 83169,
+      "coreBounds": [55.14, 12.12, 56.56, 16.22],
+      "bounds": [55.04, 12.02, 56.66, 16.32],
+      "bgBox": [54.94, 11.92, 56.76, 16.42],
+      "fineBox": [55.45, 12.85, 55.75, 13.35],
+      "credits": "OpenStreetMap contributors (ODbL 1.0)",
+      "mustHave": [
+        { "name": "E22 east of Lund", "at": [55.74336, 13.25584] },
+        { "name": "E22 east of Karlskrona", "at": [56.23026, 15.24613] },
+        { "name": "E6 north of Helsingborg", "at": [55.98725, 12.78111] }
+      ],
+      "landmarks": [
+        { "name": "Malmö", "lat": 55.6061, "lon": 13.0003 },
+        { "name": "Helsingborg", "lat": 56.0442, "lon": 12.7037 },
+        { "name": "Lund", "lat": 55.7029, "lon": 13.1929 },
+        { "name": "Karlskrona", "lat": 56.1621, "lon": 15.5866 },
+        { "name": "Kristianstad", "lat": 56.0294, "lon": 14.1567 },
+        { "name": "Trelleborg", "lat": 55.3759, "lon": 13.1462 },
+        { "name": "Ystad", "lat": 55.4295, "lon": 13.8201 }
+      ]
+    },
+    {
+      "id": "se-gotaland-west",
+      "name": "Sweden Götaland West",
+      "country": "Sweden",
+      "countryCode": "SE",
+      "neighbours": ["NO", "FI", "DK"],
+      "extract": ["se", "dk", "no"],
+      "iso": ["SE-N", "SE-O"],
+      "isoTag": "ISO3166-2",
+      "defaultLimit50": false,
+      "schoolZones": null,
+      "cameraSources": ["osm"],
+      "bufferKm": 8,
+      "mapbgMaxBytes": 83169,
+      "coreBounds": [56.32, 10.59, 59.26, 14.78],
+      "bounds": [56.22, 10.49, 59.36, 14.88],
+      "bgBox": [56.12, 10.39, 59.46, 14.98],
+      "fineBox": [57.55, 11.75, 57.85, 12.25],
+      "credits": "OpenStreetMap contributors (ODbL 1.0)",
+      "mustHave": [
+        { "name": "E6 near Halmstad", "at": [56.66635, 12.90509] },
+        { "name": "E6 near Uddevalla", "at": [58.28398, 11.87809] },
+        { "name": "E20 near Vara", "at": [58.02715, 12.78464] }
+      ],
+      "landmarks": [
+        { "name": "Göteborg", "lat": 57.7072, "lon": 11.9670 },
+        { "name": "Halmstad", "lat": 56.6740, "lon": 12.8575 },
+        { "name": "Borås", "lat": 57.7211, "lon": 12.9407 },
+        { "name": "Trollhättan", "lat": 58.2828, "lon": 12.2909 },
+        { "name": "Uddevalla", "lat": 58.3491, "lon": 11.9383 },
+        { "name": "Skövde", "lat": 58.3896, "lon": 13.8456 },
+        { "name": "Varberg", "lat": 57.1057, "lon": 12.2503 }
+      ]
+    },
+    {
+      "id": "se-gotaland-east",
+      "name": "Sweden Götaland East",
+      "country": "Sweden",
+      "countryCode": "SE",
+      "neighbours": ["NO", "FI", "DK"],
+      "extract": "se",
+      "iso": ["SE-E", "SE-F", "SE-G", "SE-H", "SE-I"],
+      "isoTag": "ISO3166-2",
+      "defaultLimit50": false,
+      "schoolZones": null,
+      "cameraSources": ["osm"],
+      "bufferKm": 8,
+      "mapbgMaxBytes": 83169,
+      "coreBounds": [55.91, 13.08, 59.02, 19.73],
+      "bounds": [55.81, 12.98, 59.12, 19.83],
+      "bgBox": [55.71, 12.88, 59.22, 19.93],
+      "fineBox": [58.30, 15.40, 58.65, 16.35],
+      "credits": "OpenStreetMap contributors (ODbL 1.0)",
+      "mustHave": [
+        { "name": "E4 south of Jönköping", "at": [57.57124, 14.14835] },
+        { "name": "E4 near Norrköping", "at": [58.63975, 16.16367] },
+        { "name": "E22 north of Kalmar", "at": [56.68520, 16.32545] }
+      ],
+      "landmarks": [
+        { "name": "Linköping", "lat": 58.4098, "lon": 15.6245 },
+        { "name": "Norrköping", "lat": 58.5909, "lon": 16.1904 },
+        { "name": "Jönköping", "lat": 57.7826, "lon": 14.1657 },
+        { "name": "Växjö", "lat": 56.8787, "lon": 14.8094 },
+        { "name": "Kalmar", "lat": 56.6629, "lon": 16.3662 },
+        { "name": "Visby", "lat": 57.6379, "lon": 18.2980 }
+      ]
+    },
+    {
+      "id": "se-svealand-east",
+      "name": "Sweden Svealand East",
+      "country": "Sweden",
+      "countryCode": "SE",
+      "neighbours": ["NO", "FI", "DK"],
+      "extract": "se",
+      "iso": ["SE-AB", "SE-C", "SE-D"],
+      "isoTag": "ISO3166-2",
+      "defaultLimit50": false,
+      "schoolZones": null,
+      "cameraSources": ["osm"],
+      "bufferKm": 8,
+      "mapbgMaxBytes": 83169,
+      "coreBounds": [58.40, 15.62, 60.91, 20.01],
+      "bounds": [58.30, 15.52, 61.01, 20.11],
+      "bgBox": [58.20, 15.42, 61.11, 20.21],
+      "fineBox": [59.20, 17.80, 59.45, 18.30],
+      "credits": "OpenStreetMap contributors (ODbL 1.0)",
+      "mustHave": [
+        { "name": "E18 near Enköping", "at": [59.64676, 17.05751] },
+        { "name": "E4 north of Uppsala", "at": [59.99198, 17.63672] },
+        { "name": "E4 north of Nyköping", "at": [58.80604, 17.11884] }
+      ],
+      "landmarks": [
+        { "name": "Stockholm", "lat": 59.3251, "lon": 18.0711 },
+        { "name": "Uppsala", "lat": 59.8586, "lon": 17.6387 },
+        { "name": "Nyköping", "lat": 58.7545, "lon": 17.0121 },
+        { "name": "Eskilstuna", "lat": 59.3717, "lon": 16.5051 },
+        { "name": "Södertälje", "lat": 59.1964, "lon": 17.6272 },
+        { "name": "Norrtälje", "lat": 59.7592, "lon": 18.7037 }
+      ]
+    },
+    {
+      "id": "se-svealand-west",
+      "name": "Sweden Svealand West",
+      "country": "Sweden",
+      "countryCode": "SE",
+      "neighbours": ["NO", "FI", "DK"],
+      "extract": ["se", "no"],
+      "iso": ["SE-S", "SE-T", "SE-U", "SE-W"],
+      "isoTag": "ISO3166-2",
+      "defaultLimit50": false,
+      "schoolZones": null,
+      "cameraSources": ["osm"],
+      "bufferKm": 8,
+      "mapbgMaxBytes": 83169,
+      "coreBounds": [58.65, 11.69, 62.27, 16.97],
+      "bounds": [58.55, 11.59, 62.37, 17.07],
+      "bgBox": [58.45, 11.49, 62.47, 17.17],
+      "fineBox": [59.15, 14.95, 59.40, 15.45],
+      "credits": "OpenStreetMap contributors (ODbL 1.0)",
+      "mustHave": [
+        { "name": "E20 near Örebro", "at": [59.23139, 15.14279] },
+        { "name": "E18 east of Västerås", "at": [59.60962, 16.63184] },
+        { "name": "E18 at Karlstad", "at": [59.39561, 13.51768] }
+      ],
+      "landmarks": [
+        { "name": "Örebro", "lat": 59.2747, "lon": 15.2151 },
+        { "name": "Karlstad", "lat": 59.3809, "lon": 13.5028 },
+        { "name": "Västerås", "lat": 59.6111, "lon": 16.5464 },
+        { "name": "Falun", "lat": 60.6070, "lon": 15.6323 },
+        { "name": "Borlänge", "lat": 60.4856, "lon": 15.4235 },
+        { "name": "Mora", "lat": 61.0087, "lon": 14.5443 }
+      ]
+    },
+    {
+      "id": "se-norrland",
+      "name": "Sweden Norrland",
+      "country": "Sweden",
+      "countryCode": "SE",
+      "neighbours": ["NO", "FI", "DK"],
+      "extract": ["se", "no"],
+      "iso": ["SE-AC", "SE-BD", "SE-X", "SE-Y", "SE-Z"],
+      "isoTag": "ISO3166-2",
+      "defaultLimit50": false,
+      "schoolZones": null,
+      "cameraSources": ["osm"],
+      "bufferKm": 8,
+      "mapbgMaxBytes": 83169,
+      "coreBounds": [60.19, 11.97, 69.06, 24.18],
+      "bounds": [60.09, 11.87, 69.16, 24.28],
+      "bgBox": [59.99, 11.77, 69.26, 24.38],
+      "fineBox": [63.65, 20.00, 63.95, 20.50],
+      "credits": "OpenStreetMap contributors (ODbL 1.0)",
+      "mustHave": [
+        { "name": "E4 at Umeå", "at": [63.80281, 20.31147] },
+        { "name": "E14 near Östersund", "at": [63.18847, 14.68995] },
+        { "name": "E4 near Sundsvall", "at": [62.24887, 17.37206] }
+      ],
+      "landmarks": [
+        { "name": "Gävle", "lat": 60.6750, "lon": 17.1467 },
+        { "name": "Sundsvall", "lat": 62.3908, "lon": 17.3071 },
+        { "name": "Östersund", "lat": 63.1794, "lon": 14.6357 },
+        { "name": "Umeå", "lat": 63.8257, "lon": 20.2631 },
+        { "name": "Luleå", "lat": 65.5831, "lon": 22.1460 },
+        { "name": "Kiruna", "lat": 67.8496, "lon": 20.3062 }
       ]
     }
   ]
