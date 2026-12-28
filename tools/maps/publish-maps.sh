@@ -62,7 +62,7 @@ stage_and_scan_pipeline() {
 
     # Explicit allowlist of pipeline source files (never copies .cache/, dist/, app/, keys, or captures)
     mkdir -p "$stage/tools/maps/outlines"
-    for f in regions.json fetch-extract.sh fetch-published.sh build-pack.mjs outline.mjs compare.mjs failures.mjs issue.mjs sources.mjs camera-rules.mjs camera-rules.json outlines/sg.json outlines/be.json outlines/dk.json outlines/my.json outlines/nl.json outlines/se.json bench-packs.sh publish-maps.sh build-maps.yml README.md; do
+    for f in regions.json fetch-extract.sh fetch-published.sh build-pack.mjs outline.mjs compare.mjs failures.mjs issue.mjs sources.mjs camera-rules.mjs camera-rules.json outlines/sg.json outlines/ae.json outlines/be.json outlines/dk.json outlines/my.json outlines/nl.json outlines/se.json bench-packs.sh publish-maps.sh build-maps.yml README.md; do
         cp "$repoRoot/tools/maps/$f" "$stage/tools/maps/$f"
     done
     mkdir -p "$stage/tools/maps/last-good"

@@ -6,6 +6,7 @@ Builds regional downloadable offline map packs (`.zip` + `manifest.json`) for Zk
 - **Singapore & Malaysia:** `sg`, `my-peninsular`, `my-east` (Sabah, Sarawak & Labuan)
 - **Australia:** `au-vic`, `au-nsw` (incl. ACT), `au-qld`, `au-wa`, `au-sa`, `au-tas`, `au-nt`
 - **New Zealand:** `nz` (one pack)
+- **United Arab Emirates:** `ae` (one pack)
 - **Netherlands:** `nl-north` (Groningen, Friesland, Drenthe), `nl-overijssel` (Overijssel, Flevoland), `nl-gelderland` (Gelderland), `nl-north-holland` (North Holland, Utrecht), `nl-south-holland` (South Holland, Zeeland), `nl-south` (North Brabant, Limburg)
 - **Denmark:** `dk-west` (Jutland, Funen), `dk-east` (Zealand, Bornholm)
 - **Norway:** `no-vest` (Rogaland, Møre og Romsdal, Agder, Vestland), `no-ost` (Oslo, Akershus, Østfold, Innlandet, Buskerud, Vestfold, Telemark), `no-north` (Trøndelag, Nordland, Troms, Finnmark)
@@ -20,6 +21,8 @@ In these regions a limit is the plain `maxspeed`: limits by time of day or seaso
 A pack over 14 MB zipped, or whose unzipped size is over 1.25 times that of the published `au-nsw`, is held back (`sizeLimit` in `regions.json`): the region has to be split. In Norway and Sweden `mapbg.bin` is also kept under the largest published one (`mapbgMaxBytes`, 83,169 bytes, `au-wa`): the lines get coarser and small islands drop out.
 
 Coastline that stops at a land border is not closed into land, in any pack: such a mainland is not filled in the overview of the map background (today's `my-peninsular` shows none at Kuala Lumpur).
+
+`ae` is the whole UAE from Geofabrik's `gcc-states` extract (there is none for the UAE alone). Its box is the land and islands of the UAE, not the sea border, and holds roads of Oman, Saudi Arabia and Qatar too. It draws no border lines, as the relation holds the emirates'. Its cameras are those inside the UAE's outline: none of the neighbours (Iran across the sea is the fourth) is in the camera list, so none of theirs, also none in Oman's Madha inside the UAE; Nahwa, the UAE's land inside Madha, is in. That cameras are in this pack is the owner's decision; no rule was found either way (`camera-rules.json`). A region with `latinNames` in `regions.json`, so far `ae` only, shows the English name of a road (`name:en`), else `name` when it is in Latin letters, else none. A `maxspeed` above the region's `maxLimit` in `regions.json` counts as no limit: 160 for `ae`, the highest posted limit we know of, and 150 where none is given, so that a typing error in OpenStreetMap shows no wild limit. A pack that holds a limit above 150 has `limitsFormat` 5, which apps before 1.1.3 answer with "App update required"; a pack without one stays 4. OpenStreetMap had 38 pieces of motorway, trunk and primary road in the UAE above 150 (28 December 2026). The islands of Sirri and Abu Musa lie in the box but not in the extract, so the map has no roads there.
 
 Left out: Macquarie Island (Tasmania), and the Chatham Islands, the uninhabited subantarctic islands and all other land beyond 180 degrees (New Zealand). New Zealand has no land border, so its map draws no border lines (`borderLines`): the extract would add region and local board borders.
 
@@ -46,8 +49,10 @@ Percentage of OpenStreetMap road ways with an explicit `maxspeed` tag (Dec 2026 
 
 *\*Singapore's bounding-box scan slightly overlaps southern Johor Bahru (which lowers the raw Trunk figure); inside Singapore itself, untagged roads also fall back to Singapore's statutory **50 km/h** default plus LTA 40 km/h School Zones.*
 
+The UAE (`ae`) is measured differently (Overpass, 28 December 2026: share of road pieces with a `maxspeed` tag, not of length): motorway and trunk with ramps 51% (5,889 of 11,618), primary and secondary 62% (8,893 of 14,362), smaller roads 17% (29,206 of 176,720). Dubai alone: 45% with ramps (81% without), 64% and 11%.
+
 - **Included tagged roads:** every road with an explicit OSM `maxspeed` tag across all classes (including Tertiary, Unclassified, Residential, and service roads).
-- **Included untagged roads (for in-app Map Editor overrides):** all untagged roads in Singapore (with 50 km/h fallback); untagged **Motorway, Trunk, Primary, and Secondary** roads (and `*_link` ramps) in Malaysia, Australia, and New Zealand (`EXPANDED_UNTAGGED_CLASSES` in `build-pack.mjs`). Untagged Tertiary, Unclassified, and Residential roads outside Singapore are omitted to keep pack size and memory lean.
+- **Included untagged roads (for in-app Map Editor overrides):** all untagged roads in Singapore (with 50 km/h fallback); untagged **Motorway, Trunk, Primary, and Secondary** roads (and `*_link` ramps) in Malaysia, Australia, New Zealand and the UAE (`EXPANDED_UNTAGGED_CLASSES` in `build-pack.mjs`). Untagged Tertiary, Unclassified, and Residential roads outside Singapore are omitted to keep pack size and memory lean.
 
 ## Usage (from repo root)
 
@@ -77,7 +82,7 @@ A camera left out is not in the pack, `manifest.json`, the kept source lists, th
 
 ## Kept country outlines
 
-`outlines/<code>.json` (`my`, `nl`, `dk`, `se`, `be`) holds a country's border, its date and area, and control points on both sides of its land borders, like `sg.json`. The camera rules take a country's outline from the first of these: this run's OSM relation; the same with gaps of at most 500 m joined; the kept outline. Where there is a usable kept outline a camera must be inside both it and this run's outline, so that a stray ring in this run's border lets nothing in. The first two must be closed, within 5% of the kept area, right at 98% of the control points and hold the region's landmarks. Parts overseas (the Caribbean Netherlands) are left out first. For the region's own country a fallback is a warning (summary and issue); for a neighbour it is a line in the log, as an extract of one country need not hold its neighbour's whole border. A kept file that is missing or damaged is a warning naming it, and the relation is used with gaps joined; if that does not close either, an own country holds the region back and a neighbour's cameras are left out.
+`outlines/<code>.json` (`my`, `nl`, `dk`, `se`, `be`, `ae`) holds a country's border, its date and area, and control points on both sides of its land borders, like `sg.json`. The camera rules take a country's outline from the first of these: this run's OSM relation; the same with gaps of at most 500 m joined; the kept outline. Where there is a usable kept outline a camera must be inside both it and this run's outline, so that a stray ring in this run's border lets nothing in. The first two must be closed, within 5% of the kept area, right at 98% of the control points and hold the region's landmarks. Parts overseas (the Caribbean Netherlands) are left out first. For the region's own country a fallback is a warning (summary and issue); for a neighbour it is a line in the log, as an extract of one country need not hold its neighbour's whole border. A kept file that is missing or damaged is a warning naming it, and the relation is used with gaps joined; if that does not close either, an own country holds the region back and a neighbour's cameras are left out.
 
 No build writes these files. To write one again from a good extract of that country (its control points stay and must agree):
 
@@ -202,10 +207,10 @@ Do Step 3 again with both boxes empty. Otherwise the first full run is the next 
 
 ### First run of new regions
 
-For regions that were never published (now the seventeen of the Netherlands, Denmark, Norway and Sweden):
+For regions that were never published (now `ae`, and those of the Netherlands, Norway and Sweden until they have been run):
 
 1. Send the builder to the maps repository: rehearse with `bash tools/maps/publish-maps.sh --sync-only --dry-run`, then run `bash tools/maps/publish-maps.sh --sync-only`.
-2. Start a run as in Step 3 with `nl-north nl-overijssel nl-gelderland nl-north-holland nl-south-holland nl-south dk-west dk-east no-vest no-ost no-north se-skane se-gotaland-west se-gotaland-east se-svealand-east se-svealand-west se-norrland` in the first box and the second box empty. A monthly run that comes first builds them too, as they count as old.
+2. Start a run as in Step 3 with `ae` (the UAE alone), or `nl-north nl-overijssel nl-gelderland nl-north-holland nl-south-holland nl-south no-vest no-ost no-north se-skane se-gotaland-west se-gotaland-east se-svealand-east se-svealand-west se-norrland ae`, in the first box and the second box empty. A monthly run that comes first builds them too, as they count as old.
 3. Each pack that passes is added to `manifest.json`; the other packs on the release do not change. There is nothing to compare a first pack with, so look at its log: size of the zip, `mapbg.bin`, number of cameras.
 4. A region that fails is not in `manifest.json` and the issue names it. After `first pack check`, look at the named places on OpenStreetMap: restart if a limit was lost by an edit, correct `mustHave` if the place is wrong. Only when you want the pack as it is, give the id in both boxes.
 5. In the app, check for updates: the new maps are offered without an app update.
@@ -271,7 +276,7 @@ A new region goes in `tools/maps/regions.json`; after a sync and a run, installe
 
 | | Disk |
 |---|---|
-| The seven extracts (Netherlands 1.42, Norway 1.38, Sweden 1.12, Australia 0.98, Denmark 0.50, New Zealand 0.41, Malaysia 0.26 GB) | 6.1 GB, but not at once: on GitHub each goes after its last region is cut |
+| The eight extracts (Netherlands 1.42, Norway 1.38, Sweden 1.12, Australia 0.98, Denmark 0.50, New Zealand 0.41, Malaysia 0.26, Gulf states 0.26 GB) | 6.3 GB, but not at once: on GitHub each goes after its last region is cut |
 | The most on disk at one time: the Danish, Norwegian and Swedish extracts together (3.0 GB) with the temporary files of a region | about 4 GB (estimate) |
 | The cut files of all regions | about 4 GB (estimate) |
 | Zips, published packs for comparison | under 0.5 GB (estimate) |

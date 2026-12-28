@@ -23,6 +23,7 @@ The app fetches `manifest.json` from the [`maps-v1` release](https://github.com/
 | `au-tas` | Tasmania | AU | State and its near islands; without Macquarie Island |
 | `au-nt` | Northern Territory | AU | Territory + about 0.1 degree border overlap |
 | `nz` | New Zealand | NZ | Both main islands in one pack; without the Chatham Islands and other land beyond 180 degrees |
+| `ae` | United Arab Emirates | AE | The whole country in one pack; road names in Latin letters |
 | `nl-north` | Netherlands North | NL | Groningen, Friesland, Drenthe |
 | `nl-overijssel` | Overijssel & Flevoland | NL | Overijssel, Flevoland |
 | `nl-gelderland` | Gelderland | NL | Gelderland |

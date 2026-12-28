@@ -70,8 +70,11 @@ export const UNTAGGED_MY_CLASSES = ['motorway', 'trunk', 'motorway_link', 'trunk
 
 const MPH = 1.609344;
 
-/** km/h from an OSM maxspeed tag; 0 means untagged or no usable number ("none", "signals", conditionals). */
-export function parseMaxspeed(value) {
+/** The highest believable limit where a region names none (maxLimit in tools/maps/regions.json). */
+export const MAX_LIMIT = 150;
+
+/** km/h from an OSM maxspeed tag; 0 means untagged or no usable number ("none", "signals", conditionals, above max). */
+export function parseMaxspeed(value, max = MAX_LIMIT) {
   if (typeof value !== 'string') return 0;
   const v = value.trim().toLowerCase();
   if (/^(sg|nl|dk|no|se):urban$/.test(v)) return 50;
@@ -79,7 +82,7 @@ export function parseMaxspeed(value) {
   if (!m) return 0;
   let n = Number(m[1]);
   if (m[2] === 'mph') n = Math.round(n * MPH);
-  return n >= 5 && n <= 150 ? n : 0;
+  return n >= 5 && n <= max ? n : 0;
 }
 
 /**
@@ -264,10 +267,10 @@ function chunk(nodes) {
  * Malaysian way, clipped to that part, as a record with limit 0 (S125d); the rest is dropped. keepAllClasses (measuring the
  * map redesign, M1) names highway classes whose untagged Malaysian ways are kept whole, simplified, wherever they lie.
  */
-export function encode(ways, dataDate, zones = [], { version = VERSION, nearM = NO_LIMIT_NEAR_M, keepAllClasses = [], untaggedStretches = false, simplifyM } = {}) {
+export function encode(ways, dataDate, zones = [], { version = VERSION, nearM = NO_LIMIT_NEAR_M, keepAllClasses = [], untaggedStretches = false, simplifyM, maxLimit = MAX_LIMIT } = {}) {
   if (version < MIN_VERSION || version > VERSION) throw new Error(`cannot write version ${version}`);
   if (untaggedStretches && version < 4) throw new Error('untagged stretches need version 4');
-  const jn = untaggedStretches ? junctions(ways) : null;
+  const jn = untaggedStretches ? junctions(ways, maxLimit) : null;
   const stats = { input: ways.length, myWays: 0, noLimitWays: 0, droppedUntaggedMY: 0, ways: 0, records: 0, nodes: 0, tagged: 0, droppedClass: 0, droppedGeometry: 0, droppedDuplicate: 0, zoneWays: 0, osmSchool: 0, osmSchoolInZone: 0, zoneChanged: 0, zoneExempt: 0, zoneClipped: 0, zoneFrom: {}, zoneChangedBy: {}, zoneNames: {} };
   const kept = [];
   const inside = new Map();
@@ -278,7 +281,7 @@ export function encode(ways, dataDate, zones = [], { version = VERSION, nearM = 
     if (seen.has(w.id)) { stats.droppedDuplicate++; continue; }
     const my = w.my === true;
     if (my && version < 4) throw new Error('Malaysian ways need version 4');
-    if (my && !parseMaxspeed(w.tags.maxspeed)) { seen.add(w.id); untaggedMy.push(w); continue; }
+    if (my && !parseMaxspeed(w.tags.maxspeed, maxLimit)) { seen.add(w.id); untaggedMy.push(w); continue; }
     const nodes = [];
     for (const g of w.geometry || []) {
       if (!g) continue;
@@ -289,7 +292,7 @@ export function encode(ways, dataDate, zones = [], { version = VERSION, nearM = 
     if (nodes.length < 2) { stats.droppedGeometry++; continue; }
     seen.add(w.id);
     // A school zone never raises a limit: the lower of the tagged limit and 40, or 40 when untagged
-    const tagged = parseMaxspeed(w.tags.maxspeed);
+    const tagged = parseMaxspeed(w.tags.maxspeed, maxLimit);
     const limit = !my && isSchoolZone(w.tags) ? (tagged ? Math.min(tagged, 40) : 40) : tagged;
     if (limit) stats.tagged++;
     if (my) stats.myWays++;
@@ -585,8 +588,8 @@ function microNodes(w) {
  * nodes where exactly two ways meet end to end (a join: the road goes on). Only nodes of untagged ways are counted.
  * Returns { cut(p), joins(p) } for a micro-degree [lat, lon].
  */
-function junctions(ways) {
-  const untagged = (w) => HIGHWAYS.includes((w.tags || {}).highway) && !parseMaxspeed(w.tags.maxspeed);
+function junctions(ways, maxLimit) {
+  const untagged = (w) => HIGHWAYS.includes((w.tags || {}).highway) && !parseMaxspeed(w.tags.maxspeed, maxLimit);
   const las = [];
   const los = [];
   const first = new Set();
@@ -859,7 +862,6 @@ export function decode(buf) {
     id += varint();
     const limit = buf[pos++];
     const flag = buf[pos++];
-    if (limit > 150) throw new Error('limit above 150');
     if (version < 4 ? flag > 2 : (flag & 3) === 3 || flag > 6) throw new Error('bad oneway byte');
     const oneway = flag & 3;
     const my = flag >= MY_FLAG;

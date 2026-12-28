@@ -29,6 +29,10 @@
     "se": {
       "url": "https://download.geofabrik.de/europe/sweden-latest.osm.pbf",
       "file": "sweden-latest.osm.pbf"
+    },
+    "gcc-states": {
+      "url": "https://download.geofabrik.de/asia/gcc-states-latest.osm.pbf",
+      "file": "gcc-states-latest.osm.pbf"
     }
   },
   "sizeLimit": { "maxDownloadBytes": 14680064, "installedFactor": 1.25, "reference": "au-nsw", "referenceInstalledBytes": 17274366 },
@@ -943,6 +947,43 @@
         { "name": "Umeå", "lat": 63.8257, "lon": 20.2631 },
         { "name": "Luleå", "lat": 65.5831, "lon": 22.1460 },
         { "name": "Kiruna", "lat": 67.8496, "lon": 20.3062 }
+      ]
+    },
+    {
+      "id": "ae",
+      "name": "United Arab Emirates",
+      "country": "United Arab Emirates",
+      "countryCode": "AE",
+      "neighbours": ["OM", "SA", "QA", "IR"],
+      "extract": "gcc-states",
+      "iso": ["AE"],
+      "isoTag": "ISO3166-1",
+      "borderLines": false,
+      "latinNames": true,
+      "maxLimit": 160,
+      "defaultLimit50": false,
+      "schoolZones": null,
+      "cameraSources": ["osm"],
+      "bufferKm": 8,
+      "coreBounds": [22.63, 51.5, 26.08, 56.39],
+      "bounds": [22.53, 51.4, 26.18, 56.49],
+      "bgBox": [22.43, 51.3, 26.28, 56.59],
+      "fineBox": [24.95, 55.05, 25.4, 55.55],
+      "credits": "OpenStreetMap contributors (ODbL 1.0)",
+      "mustHave": [
+        { "name": "E11 in Dubai", "at": [25.13214, 55.21303] },
+        { "name": "E11 between Abu Dhabi and Dubai", "at": [24.57831, 54.69812] },
+        { "name": "E311 in the north", "at": [25.63012, 55.81919] },
+        { "name": "E89 to Fujairah", "at": [25.16432, 56.25151] },
+        { "name": "E66 at Al Ain", "at": [24.29631, 55.73908] }
+      ],
+      "landmarks": [
+        { "name": "Abu Dhabi", "lat": 24.4539, "lon": 54.3773 },
+        { "name": "Dubai", "lat": 25.2048, "lon": 55.2708 },
+        { "name": "Sharjah", "lat": 25.3463, "lon": 55.4209 },
+        { "name": "Al Ain", "lat": 24.2075, "lon": 55.7447 },
+        { "name": "Ras Al Khaimah", "lat": 25.7895, "lon": 55.9432 },
+        { "name": "Fujairah", "lat": 25.1288, "lon": 56.3265 }
       ]
     }
   ]

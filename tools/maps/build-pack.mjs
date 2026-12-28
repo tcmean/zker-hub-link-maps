@@ -14,13 +14,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { encode as encodeLimits, parseZones, parseMaxspeed, HIGHWAYS, SERVICE_CLASSES, UNTAGGED_MY_CLASSES } from '../osm-limits/osm-limits.mjs';
+import { encode as encodeLimits, parseZones, parseMaxspeed, HIGHWAYS, MAX_LIMIT, SERVICE_CLASSES, UNTAGGED_MY_CLASSES } from '../osm-limits/osm-limits.mjs';
 import {
   parseSpeedCsv, parseMobileGeoJson, parseOsm, merge as mergeCams, countByKind,
   encode as encodeCams, dateNumber, SPEED_DATASET, MOBILE_DATASET,
 } from '../speed-cameras/cameras.mjs';
 import { readOpl, sgOutline } from './outline.mjs';
-import { countByCountry, limitFaults, noLimitAt } from './compare.mjs';
+import { countByCountry, eachRecord, limitFaults, noLimitAt } from './compare.mjs';
 import { RegionError, retry, reportFailed, reportFallback, reportList, reportSmallLoss, reportOpenBorder, reportBorder, reportAccepted, acceptedIds, failureFile, checkIds } from './failures.mjs';
 import { loadRules, regionRule, publishable, cameraArea, insideAny } from './camera-rules.mjs';
 import { ASSET, choose, heldTexts, lastGood, warningText, writeAsset } from './sources.mjs';
@@ -178,8 +178,9 @@ const WAY_TAGS = ['highway', 'maxspeed', 'maxspeed:conditional', 'name', 'oneway
 /**
  * Streams a sel.opl: calls onWay for every road (its node ids kept only where a camera node needs them), and collects cameras,
  * places and airports. OPL lists nodes before ways, so the camera ids are known when the ways come.
+ * latinNames (a region's own key, more-regions N27.3): a road's name is the one shownName gives, or none.
  */
-async function readSelection(selFile, onWay) {
+async function readSelection(selFile, onWay, latinNames) {
   const classes = new Set(HIGHWAYS.filter((h) => !SERVICE_CLASSES.includes(h)));
   const camNodes = [];
   const camIds = new Set();
@@ -194,6 +195,7 @@ async function readSelection(selFile, onWay) {
     if (e.type === 'way' && classes.has(t.highway)) {
       const tags = {};
       for (const k of WAY_TAGS) if (t[k] !== undefined) tags[k] = t[k];
+      if (latinNames) tags.name = shownName(t) ?? undefined;
       onWay({ id: e.id, tags, geometry: e.geometry, nodes: e.nodes.some((n) => camIds.has(n)) ? e.nodes : undefined });
     }
     if (e.type === 'node' && (t.place === 'city' || t.place === 'town') && Number.isFinite(e.lat)) placeNodes.push(e);
@@ -229,9 +231,10 @@ async function buildCameras(osmCams, withSgLists, osmDate, sources, allows) {
   return { buffer, cameras };
 }
 
-function encodeRoads(ways, osmDate, zones, keepAllClasses) {
-  const { buffer, stats } = encodeLimits(ways, osmDate, zones, { keepAllClasses, untaggedStretches: true });
-  const taggedCount = ways.filter((w) => parseMaxspeed(w.tags.maxspeed)).length;
+/** maxLimit: the region's highest believable limit; a maxspeed above it counts as none. */
+function encodeRoads(ways, osmDate, zones, keepAllClasses, maxLimit = MAX_LIMIT) {
+  const { buffer, stats } = encodeLimits(ways, osmDate, zones, { keepAllClasses, untaggedStretches: true, maxLimit });
+  const taggedCount = ways.filter((w) => parseMaxspeed(w.tags.maxspeed, maxLimit)).length;
   console.log(`  limits.bin: ${(buffer.length / 1048576).toFixed(2)} MB (${stats.records} records, ${taggedCount}/${ways.length} ways tagged)`);
   return { buffer, stats };
 }
@@ -320,7 +323,7 @@ async function buildRegion(reg, distDir, refDir, { accepted, unpublished, publis
   const refZip = refDir && path.join(refDir, reg.id + '.zip');
   const refBuf = refZip && fs.existsSync(refZip) ? publishedLimits(refZip, reg.id, accepted) : null;
   const ways = [];
-  const { camNodes, placeNodes, airports } = await readSelection(selFile, (w) => ways.push(w));
+  const { camNodes, placeNodes, airports } = await readSelection(selFile, (w) => ways.push(w), reg.latinNames);
   let area;
   try {
     area = await cameraArea(rules, reg, osmDir);
@@ -352,7 +355,7 @@ async function buildRegion(reg, distDir, refDir, { accepted, unpublished, publis
 
   // 1. Speed limits (limits.bin v4)
   const keepUntagged = reg.defaultLimit50 ? UNTAGGED_MY_CLASSES : EXPANDED_UNTAGGED_CLASSES;
-  const { buffer: limitsBuf, stats } = encodeRoads(ways, osmDate, zones, keepUntagged);
+  const { buffer: limitsBuf, stats } = encodeRoads(ways, osmDate, zones, keepUntagged, reg.maxLimit);
   if (accepted.includes(reg.id)) {
     reportAccepted(reg.id);
   } else if (refBuf) {
@@ -362,6 +365,10 @@ async function buildRegion(reg, distDir, refDir, { accepted, unpublished, publis
   } else {
     console.log(`  Limit check SKIPPED: no reference pack for ${reg.id}`);
   }
+
+  // 5 marks a pack with a limit above 150, which apps before 1.1.3 cannot read: they ask for an update instead
+  let limitsFormat = 4;
+  eachRecord(limitsBuf, (limit) => { if (limit > MAX_LIMIT) limitsFormat = 5; });
 
   // 2. Speed cameras (cameras.bin v2)
   const { buffer: camsBuf, cameras: mergedCams } = await buildCameras(revive(osm), sgLists, dateNumber(osm.date), sources, area.allows);
@@ -429,7 +436,7 @@ async function buildRegion(reg, distDir, refDir, { accepted, unpublished, publis
     name: reg.name,
     country: reg.country,
     dataDate: osmDate,
-    limitsFormat: 4,
+    limitsFormat,
     camerasFormat,
     bgFormat: 1,
     roadCount: stats.records,
@@ -471,7 +478,7 @@ async function buildRegion(reg, distDir, refDir, { accepted, unpublished, publis
     name: reg.name,
     country: reg.country,
     dataDate: osmDate,
-    limitsFormat: 4,
+    limitsFormat,
     camerasFormat,
     bgFormat: 1,
     roadCount: stats.records,

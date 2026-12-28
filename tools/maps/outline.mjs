@@ -21,7 +21,7 @@ export const CONTROL_SHARE = 0.98;
 /** At most this share of the reference's roads may change country with an outline (R44). */
 export const MAX_CHANGED_COUNTRY = 0.002;
 /** The countries with a kept outline besides Singapore (more-regions N18). */
-export const KEPT_CODES = ['BE', 'DK', 'MY', 'NL', 'SE'];
+export const KEPT_CODES = ['AE', 'BE', 'DK', 'MY', 'NL', 'SE'];
 export const keptPath = (code) => path.join(path.dirname(KEPT_FILE), `${code.toLowerCase()}.json`);
 /** [south, west, north, east] of a country with parts overseas: a piece of its border wholly outside is left out (N18.4). */
 const HOME = { NL: [49, 1, 57, 9] };
